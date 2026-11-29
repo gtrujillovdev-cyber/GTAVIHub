@@ -61,3 +61,6 @@ branding_token.json
 token_extra.json
 tiktok_token.json
 scripts/_inspect_ig.py
+data/youtube_cookies.txt
+*cookies*.txt
+.env.tiktok_prod

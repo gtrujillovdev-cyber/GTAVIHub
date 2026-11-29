@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .config import TEMP_DIR
+from .config import TEMP_DIR, get_yt_dlp_cookie_args
 from .translator import (
     clean_srt_response,
     generate_content_with_retry,
@@ -79,7 +79,7 @@ def fetch_long_guide_context(url: str, video_id: str, work_dir: Path = TEMP_DIR)
     work_dir.mkdir(parents=True, exist_ok=True)
     sub_prefix = work_dir / f"guide_ctx_{video_id}"
     cmd = [
-        sys.executable, "-m", "yt_dlp",
+        sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
         "--impersonate", "chrome",
         "--no-check-certificates",
         "--skip-download",
@@ -878,14 +878,14 @@ def build_multi_beat_guide_package_from_url(
         if max_h < 3840:
             print(f"[GuideCompiler] Vídeo largo ({dur:.0f}s > 300s): descargando en 1080p para evitar timeout 4K.")
         dl_res = subprocess.run([
-            sys.executable, "-m", "yt_dlp", "--impersonate", "chrome", "--no-check-certificates",
+            sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(), "--impersonate", "chrome", "--no-check-certificates",
             "-f", fmt_sel, "--merge-output-format", "mp4", "-o", str(src_mp4), url
         ], capture_output=True, text=True, timeout=180)
         if dl_res.returncode != 0 or not src_mp4.exists():
             print(f"[GuideCompiler] Reintentando descarga 4K sin --impersonate ({video_id}, rc={dl_res.returncode})...")
             src_mp4.unlink(missing_ok=True)
             dl_res = subprocess.run([
-                sys.executable, "-m", "yt_dlp", "--force-ipv4", "--no-check-certificates",
+                sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(), "--force-ipv4", "--no-check-certificates",
                 "-f", fmt_sel, "--merge-output-format", "mp4", "-o", str(src_mp4), url
             ], capture_output=True, text=True, timeout=180)
         if dl_res.returncode != 0 or not src_mp4.exists():

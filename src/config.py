@@ -127,6 +127,19 @@ def get_ffmpeg_threads() -> int:
     return 1 if is_quant_busy() else FFMPEG_THREADS
 
 
+YOUTUBE_COOKIES_FILE = Path(os.getenv("YOUTUBE_COOKIES_FILE", str(DATA_DIR / "youtube_cookies.txt")))
+
+
+def get_yt_dlp_cookie_args() -> list:
+    """Devuelve ['--cookies', path] si existe data/youtube_cookies.txt válido para evitar el bloque anti-bot de YouTube."""
+    try:
+        if YOUTUBE_COOKIES_FILE.exists() and YOUTUBE_COOKIES_FILE.stat().st_size > 50:
+            return ["--cookies", str(YOUTUBE_COOKIES_FILE)]
+    except Exception:
+        pass
+    return []
+
+
 def is_quant_busy() -> bool:
     """Detecta si hay un proceso cuantitativo de GaTDSEQ ejecutándose en el equipo."""
     if not CHECK_QUANT_BUSY:

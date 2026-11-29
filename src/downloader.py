@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional, Tuple, Dict, Any, List
 from .config import (
-    TEMP_DIR, get_ffmpeg_threads, SHORT_MIN_DURATION, GAMEPLAY_MIN_DURATION,
+    TEMP_DIR, get_ffmpeg_threads, get_yt_dlp_cookie_args, SHORT_MIN_DURATION, GAMEPLAY_MIN_DURATION,
     SHORT_MAX_DURATION, SHORT_TARGET_DURATION, ENABLE_4K_SHORTS, FFMPEG_VIDEO_CODEC
 )
 
@@ -488,7 +488,7 @@ def _inspect_remote_video_info(url: str) -> Dict[str, Any]:
     """Obtiene metadatos ligeros remotos (duración, heatmap, live_status) sin descargar vídeo."""
     attempts = [
         [
-            sys.executable, "-m", "yt_dlp",
+            sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
             "--impersonate", "chrome",
             "--no-check-certificates",
             "--no-playlist",
@@ -497,7 +497,7 @@ def _inspect_remote_video_info(url: str) -> Dict[str, Any]:
             url
         ],
         [
-            sys.executable, "-m", "yt_dlp",
+            sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
             "--force-ipv4",
             "--no-check-certificates",
             "--no-playlist",
@@ -711,7 +711,7 @@ def get_url_metadata(url: str) -> Dict[str, Any]:
     # Intentos de extracción: para Twitter/TikTok se prefiere llamada limpia sin impersonate chrome
     cmd_attempts = []
     base_cmd = [
-        sys.executable, "-m", "yt_dlp",
+        sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
         "--force-ipv4",
         "--no-check-certificates",
         "--no-playlist",
@@ -720,7 +720,7 @@ def get_url_metadata(url: str) -> Dict[str, Any]:
     ]
     if not is_twitter_or_x:
         cmd_attempts.append([
-            sys.executable, "-m", "yt_dlp",
+            sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
             "--impersonate", "chrome",
             "--no-check-certificates",
             "--no-playlist",
@@ -812,7 +812,7 @@ def _fetch_subtitles_yt(
     for lang_code, lang_candidates in sub_langs_to_try:
         for target_lang in lang_candidates:
             cmd_subs = [
-                sys.executable, "-m", "yt_dlp",
+                sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
                 "--impersonate", "chrome",
                 "--no-check-certificates",
                 "--no-playlist",
@@ -1199,7 +1199,7 @@ def download_video_and_subtitles(
         cmd_attempts = []
         if not is_social_clip:
             cmd_attempts.append([
-                sys.executable, "-m", "yt_dlp",
+                sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
                 "--impersonate", "chrome",
                 "--no-check-certificates",
                 "--no-playlist",
@@ -1210,7 +1210,7 @@ def download_video_and_subtitles(
                 url
             ])
         cmd_attempts.append([
-            sys.executable, "-m", "yt_dlp",
+            sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
             "--force-ipv4",
             "--no-check-certificates",
             "--no-playlist",
@@ -1245,7 +1245,7 @@ def download_video_and_subtitles(
         for seg_idx, (s0, s1) in enumerate(multi_segments):
             seg_out = TEMP_DIR / f"{video_id}_seg{seg_idx}.mp4"
             seg_cmd = [
-                sys.executable, "-m", "yt_dlp",
+                sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(),
                 "--force-ipv4", "--no-check-certificates", "--no-playlist",
                 "-f", format_selector,
                 "--download-sections", f"*{s0:.2f}-{s1:.2f}",

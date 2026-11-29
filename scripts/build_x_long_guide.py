@@ -27,7 +27,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 load_dotenv(BASE_DIR / ".env")
 
-from src.config import DATA_DIR, OUTPUT_DIR, TEMP_DIR
+from src.config import DATA_DIR, OUTPUT_DIR, TEMP_DIR, get_yt_dlp_cookie_args
 from src.guide_story_compiler import (
     VisualComplianceRejectedError,
     build_multi_beat_guide_package_from_url,
@@ -99,7 +99,7 @@ def _pick_auto_x_long_candidates(max_candidates: int = 6) -> list[tuple[str, str
 
 def _extract_id(url: str) -> tuple[str, str]:
     res = subprocess.run(
-        [sys.executable, "-m", "yt_dlp", "--impersonate", "chrome", "--no-check-certificates",
+        [sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(), "--impersonate", "chrome", "--no-check-certificates",
          "--print", "%(id)s", "--print", "%(uploader)s", url],
         capture_output=True, text=True, timeout=30,
     )
