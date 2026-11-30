@@ -131,13 +131,23 @@ YOUTUBE_COOKIES_FILE = Path(os.getenv("YOUTUBE_COOKIES_FILE", str(DATA_DIR / "yo
 
 
 def get_yt_dlp_cookie_args() -> list:
-    """Devuelve ['--cookies', path] si existe data/youtube_cookies.txt válido para evitar el bloque anti-bot de YouTube."""
+    """
+    Devuelve argumentos de autenticación y runtime JS (deno + ejs:github) para yt-dlp:
+    - ['--cookies', path] si existe data/youtube_cookies.txt válido (evita bloqueo anti-bot de YouTube).
+    - ['--js-runtimes', 'deno:<path>', '--remote-components', 'ejs:github'] si deno está instalado
+      (imprescindible en cron/headless para desbloquear formatos 1080p/4K).
+    """
+    args = []
     try:
         if YOUTUBE_COOKIES_FILE.exists() and YOUTUBE_COOKIES_FILE.stat().st_size > 50:
-            return ["--cookies", str(YOUTUBE_COOKIES_FILE)]
+            args.extend(["--cookies", str(YOUTUBE_COOKIES_FILE)])
     except Exception:
         pass
-    return []
+    for candidate in (Path.home() / ".deno" / "bin" / "deno", Path("/usr/local/bin/deno"), Path("/opt/homebrew/bin/deno")):
+        if candidate.exists():
+            args.extend(["--js-runtimes", f"deno:{candidate}", "--remote-components", "ejs:github"])
+            break
+    return args
 
 
 def is_quant_busy() -> bool:
