@@ -69,9 +69,9 @@ def _pick_auto_x_long_candidates(max_candidates: int = 6) -> list[tuple[str, str
     de guías 16:9 (>=65s) de GTA 6 aún no enviadas como X Long Guide.
     """
     from src.ai_selector import is_location_reward_guide
-    from src.channels import fetch_channel_candidates, filter_repetitive_candidates
+    from src.channels import fetch_channel_candidates, filter_repetitive_candidates, get_processed_ids
 
-    sent_ids = _load_x_long_sent()
+    sent_ids = _load_x_long_sent() | get_processed_ids()
     raw = fetch_channel_candidates(max_per_channel=2) or []
     filtered = filter_repetitive_candidates(raw, processed_entries=[])
 
@@ -83,6 +83,9 @@ def _pick_auto_x_long_candidates(max_candidates: int = 6) -> list[tuple[str, str
         creator = str(c.get("creator") or c.get("channel") or "").strip()
         dur = float(c.get("duration") or 0)
         if not vid or not url or vid in sent_ids:
+            continue
+        # Excluir tweets scrapeados de X (suelen traer texto quemado en inglés) y Shorts verticales
+        if vid.startswith("x_") or "x.com/" in url.lower() or "twitter.com/" in url.lower():
             continue
         if "/shorts/" in url.lower():
             continue

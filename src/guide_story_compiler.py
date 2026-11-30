@@ -154,40 +154,34 @@ def extract_visual_storyboard_frames(
         except Exception:
             continue
 
-    # Escaneo ultrarrápido de mapa (0.5 fps @ 120x68) en vídeos >100s para NO perder los 3-5s de mapa
-    # que quedan entre los intervalos de los 14 fotogramas regulares (p. ej. cada 35s en vídeos de 8 min).
+    # Escaneo ultrarrápido de mapa mediante seeks directos (-ss antes de -i, ~2s total, nunca da timeout en Haswell)
     if duration > 100.0:
-        scan_dir = work_dir / f"_mapscan_{os.getpid()}"
         try:
-            from PIL import Image
-            scan_dir.mkdir(parents=True, exist_ok=True)
-            scan_limit = min(duration - 1.0, 480.0)
-            subprocess.run(
-                [
-                    "ffmpeg", "-y", "-loglevel", "error", "-threads", "1",
-                    "-t", f"{scan_limit:.1f}", "-i", str(source_video),
-                    "-vf", "fps=0.5,scale=120:68", "-q:v", "8",
-                    str(scan_dir / "f_%04d.jpg"),
-                ],
-                capture_output=True,
-                timeout=25,
-            )
+            scan_limit = min(duration - 2.0, 480.0)
+            n_probes = 24
+            probe_step = scan_limit / max(1, n_probes)
             map_hits: List[Tuple[float, float]] = []
-            for idx_f, fp in enumerate(sorted(scan_dir.glob("f_*.jpg"))):
+            for idx_f in range(n_probes):
+                ts_hit = round(max(2.0, idx_f * probe_step + 1.5), 1)
+                tmp_fp = work_dir / f"_ms_{os.getpid()}_{idx_f:02d}.jpg"
                 try:
-                    im = Image.open(fp).convert("RGB")
-                    px = list(im.getdata())
-                    n_px = max(1, len(px))
-                    cyan_green = sum(
-                        1 for r, g, b in px
-                        if (b > 115 and g > 120 and r < 95) or (g > 150 and r < 140 and b < 140)
+                    subprocess.run(
+                        [
+                            "ffmpeg", "-y", "-loglevel", "error", "-threads", "1",
+                            "-ss", f"{ts_hit:.2f}", "-i", str(source_video),
+                            "-frames:v", "1", "-vf", "scale=120:68", "-q:v", "8", str(tmp_fp),
+                        ],
+                        capture_output=True,
+                        timeout=4,
                     )
-                    ratio = cyan_green / n_px
-                    if ratio >= 0.28:
-                        ts_hit = round(idx_f * 2.0 + 1.0, 1)
-                        map_hits.append((ratio, ts_hit))
+                    if tmp_fp.exists():
+                        ratio = _frame_map_score(tmp_fp)
+                        if ratio >= 0.16:
+                            map_hits.append((ratio, ts_hit))
                 except Exception:
                     continue
+                finally:
+                    tmp_fp.unlink(missing_ok=True)
 
             map_hits.sort(key=lambda x: x[0], reverse=True)
             existing_ts = [t for t, _ in frames]
@@ -217,13 +211,6 @@ def extract_visual_storyboard_frames(
                 print(f"[✓ GuideCompiler] Radar de mapa inyectó {added_maps} fotograma(s) reales de mapa para Gemini Vision.")
         except Exception:
             pass
-        finally:
-            try:
-                for fp in scan_dir.glob("*"):
-                    fp.unlink(missing_ok=True)
-                scan_dir.rmdir()
-            except Exception:
-                pass
 
     return frames
 
@@ -288,6 +275,7 @@ REGLAS ESTRICTAS:
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa) siempre que coincidan con la guía real y lo que se narra.
 - PROHIBIDO elegir menús de pausa o tablas de estadísticas en los actos de gameplay (actos 1, 3, 4, 5, 6).
 - Español natural de España, directo, fiel a lo que sale en pantalla, sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
+- AUDITORÍA VISUAL OBLIGATORIA: marca `"has_facecam": true` SI aparece una webcam/cara de una persona real superpuesta al gameplay. Marca `"has_burned_english_subs": true` si el vídeo original tiene textos/rótulos/subtítulos GRANDES en inglés quemados encima del gameplay (evitar texto español sobre inglés). Marca `"is_gta6_gameplay": false` si es un anuncio/sponsor de software o vida real.
 
 Responde SOLO JSON válido:
 {{
@@ -742,38 +730,36 @@ def ensure_map_location_beat(
         finally:
             tmp_f.unlink(missing_ok=True)
 
-    if best_cur >= 0.22:
+    if best_cur >= 0.14:
         return beats
 
-    # No había mapa en el timestamp elegido -> buscar mapa real en todo el vídeo (0.5 fps)
-    scan_dir = work_dir / f"_mapenforce_{os.getpid()}"
+    # No había mapa en el timestamp elegido -> escaneo rápido con seeks directos (-ss antes de -i, nunca da timeout)
     best_ts = None
     best_ratio = 0.0
-    try:
-        scan_dir.mkdir(parents=True, exist_ok=True)
-        scan_limit = min(max(10.0, duration - 1.0), 480.0)
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-threads", "1",
-             "-t", f"{scan_limit:.1f}", "-i", str(source_video),
-             "-vf", "fps=0.5,scale=120:68", "-q:v", "8", str(scan_dir / "f_%04d.jpg")],
-            capture_output=True, timeout=25,
-        )
-        for idx_f, fp in enumerate(sorted(scan_dir.glob("f_*.jpg"))):
-            sc = _frame_map_score(fp)
-            if sc > best_ratio:
-                best_ratio = sc
-                best_ts = round(idx_f * 2.0 + 1.0, 1)
-    except Exception:
-        pass
-    finally:
+    scan_limit = min(max(10.0, duration - 2.0), 480.0)
+    n_probes = 28
+    probe_step = scan_limit / max(1, n_probes)
+    for idx_f in range(n_probes):
+        ts_p = round(max(1.5, idx_f * probe_step + 1.0), 1)
+        tmp_f = work_dir / f"_mapenf_{os.getpid()}_{idx_f:02d}.jpg"
         try:
-            for fp in scan_dir.glob("*"):
-                fp.unlink(missing_ok=True)
-            scan_dir.rmdir()
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-threads", "1",
+                 "-ss", f"{ts_p:.2f}", "-i", str(source_video),
+                 "-frames:v", "1", "-vf", "scale=120:68", "-q:v", "8", str(tmp_f)],
+                capture_output=True, timeout=4,
+            )
+            if tmp_f.exists():
+                sc = _frame_map_score(tmp_f)
+                if sc > best_ratio:
+                    best_ratio = sc
+                    best_ts = ts_p
         except Exception:
-            pass
+            continue
+        finally:
+            tmp_f.unlink(missing_ok=True)
 
-    if best_ts is not None and best_ratio >= 0.25:
+    if best_ts is not None and best_ratio >= 0.16:
         new_s = max(0.5, min(best_ts, max(1.0, duration - 3.0)))
         new_e = round(min(duration - 0.3, new_s + 2.5), 2)
         updated = list(beats)
