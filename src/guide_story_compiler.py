@@ -153,6 +153,78 @@ def extract_visual_storyboard_frames(
                 frames.append((ts, out_jpg))
         except Exception:
             continue
+
+    # Escaneo ultrarrápido de mapa (0.5 fps @ 120x68) en vídeos >100s para NO perder los 3-5s de mapa
+    # que quedan entre los intervalos de los 14 fotogramas regulares (p. ej. cada 35s en vídeos de 8 min).
+    if duration > 100.0:
+        scan_dir = work_dir / f"_mapscan_{os.getpid()}"
+        try:
+            from PIL import Image
+            scan_dir.mkdir(parents=True, exist_ok=True)
+            scan_limit = min(duration - 1.0, 480.0)
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error", "-threads", "1",
+                    "-t", f"{scan_limit:.1f}", "-i", str(source_video),
+                    "-vf", "fps=0.5,scale=120:68", "-q:v", "8",
+                    str(scan_dir / "f_%04d.jpg"),
+                ],
+                capture_output=True,
+                timeout=25,
+            )
+            map_hits: List[Tuple[float, float]] = []
+            for idx_f, fp in enumerate(sorted(scan_dir.glob("f_*.jpg"))):
+                try:
+                    im = Image.open(fp).convert("RGB")
+                    px = list(im.getdata())
+                    n_px = max(1, len(px))
+                    cyan_green = sum(
+                        1 for r, g, b in px
+                        if (b > 115 and g > 120 and r < 95) or (g > 150 and r < 140 and b < 140)
+                    )
+                    ratio = cyan_green / n_px
+                    if ratio >= 0.28:
+                        ts_hit = round(idx_f * 2.0 + 1.0, 1)
+                        map_hits.append((ratio, ts_hit))
+                except Exception:
+                    continue
+
+            map_hits.sort(key=lambda x: x[0], reverse=True)
+            existing_ts = [t for t, _ in frames]
+            added_maps = 0
+            for ratio, ts_hit in map_hits:
+                if added_maps >= 2:
+                    break
+                if any(abs(ts_hit - et) < 12.0 for et in existing_ts):
+                    continue
+                out_map = work_dir / f"_sb_{os.getpid()}_map{added_maps}.jpg"
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-loglevel", "error",
+                        "-ss", f"{ts_hit:.2f}", "-i", str(source_video),
+                        "-frames:v", "1", "-vf", "scale=480:270:force_original_aspect_ratio=decrease",
+                        "-q:v", "5", str(out_map),
+                    ],
+                    capture_output=True,
+                    timeout=8,
+                )
+                if out_map.exists() and out_map.stat().st_size > 1000:
+                    frames.append((ts_hit, out_map))
+                    existing_ts.append(ts_hit)
+                    added_maps += 1
+            if added_maps > 0:
+                frames.sort(key=lambda x: x[0])
+                print(f"[✓ GuideCompiler] Radar de mapa inyectó {added_maps} fotograma(s) reales de mapa para Gemini Vision.")
+        except Exception:
+            pass
+        finally:
+            try:
+                for fp in scan_dir.glob("*"):
+                    fp.unlink(missing_ok=True)
+                scan_dir.rmdir()
+            except Exception:
+                pass
+
     return frames
 
 
