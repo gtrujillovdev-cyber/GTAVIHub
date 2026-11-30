@@ -54,6 +54,21 @@ class TestGuideMenuFilter(unittest.TestCase):
                 with self.assertRaises(VisualComplianceRejectedError):
                     plan_multi_beat_guide("Zemie GTA 6", 120.0, [], [])
 
+    def test_rejects_location_guide_without_real_map(self):
+        from src.guide_story_compiler import ensure_map_location_beat, VisualComplianceRejectedError
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fake_vid = Path(tmpdir) / "src.mp4"
+            fake_vid.write_bytes(b"fake")
+            beats = [
+                {"act": "reward_hook", "start_sec": 5.0, "end_sec": 8.0, "narration_es": "Coche gratis."},
+                {"act": "map_location", "start_sec": 20.0, "end_sec": 22.5, "narration_es": "Ve al mapa."},
+            ]
+            with patch("src.guide_story_compiler.subprocess.run"), \
+                 patch("src.guide_story_compiler._frame_map_score", return_value=0.02):
+                with self.assertRaises(VisualComplianceRejectedError):
+                    ensure_map_location_beat(fake_vid, beats, duration=120.0, work_dir=Path(tmpdir))
+
 
 if __name__ == "__main__":
     unittest.main()

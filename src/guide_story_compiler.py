@@ -687,6 +687,105 @@ def _measure_segment_motion_and_ui(
         f2.unlink(missing_ok=True)
 
 
+def _frame_map_score(img_path: Path) -> float:
+    """Devuelve proporción de píxeles cian/turquesa/verde-mapa típicos del mapa de Leonida en GTA 6 (0..1)."""
+    try:
+        from PIL import Image
+        im = Image.open(img_path).convert("RGB").resize((120, 68), Image.Resampling.BILINEAR)
+        px = list(im.getdata())
+        n_px = max(1, len(px))
+        cyan_green = sum(
+            1 for r, g, b in px
+            if (b > 115 and g > 120 and r < 95) or (g > 150 and r < 140 and b < 140)
+        )
+        return cyan_green / n_px
+    except Exception:
+        return 0.0
+
+
+def ensure_map_location_beat(
+    source_video: Path,
+    beats: List[Dict[str, Any]],
+    duration: float,
+    work_dir: Path = TEMP_DIR,
+) -> List[Dict[str, Any]]:
+    """
+    Regla obligatoria de guía: el Acto `map_location` DEBE mostrar un mapa real de ubicación
+    (y durar 2.0-2.6s, nunca medio clip). Si el timestamp elegido por la IA no muestra mapa,
+    escanea el origen a 0.5 fps para re-encajarlo; si el vídeo no tiene mapa en absoluto,
+    aborta con VisualComplianceRejectedError para no publicar guías sin localización.
+    """
+    if not beats or not source_video or not Path(source_video).exists():
+        return beats
+
+    map_idx = next((i for i, b in enumerate(beats) if str(b.get("act") or "").lower() == "map_location"), None)
+    if map_idx is None:
+        return beats
+
+    mb = beats[map_idx]
+    s = float(mb.get("start_sec", 0.0))
+    e = float(mb.get("end_sec", s + 2.4))
+    mid_ts = [round(s + max(0.2, (e - s) * r), 2) for r in (0.3, 0.7)]
+    best_cur = 0.0
+    for idx_c, ts in enumerate(mid_ts):
+        tmp_f = work_dir / f"_mapchk_{os.getpid()}_{idx_c}.jpg"
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ts:.2f}", "-i", str(source_video),
+                 "-frames:v", "1", "-vf", "scale=120:68", str(tmp_f)],
+                capture_output=True, timeout=8,
+            )
+            if tmp_f.exists():
+                best_cur = max(best_cur, _frame_map_score(tmp_f))
+        except Exception:
+            pass
+        finally:
+            tmp_f.unlink(missing_ok=True)
+
+    if best_cur >= 0.22:
+        return beats
+
+    # No había mapa en el timestamp elegido -> buscar mapa real en todo el vídeo (0.5 fps)
+    scan_dir = work_dir / f"_mapenforce_{os.getpid()}"
+    best_ts = None
+    best_ratio = 0.0
+    try:
+        scan_dir.mkdir(parents=True, exist_ok=True)
+        scan_limit = min(max(10.0, duration - 1.0), 480.0)
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-threads", "1",
+             "-t", f"{scan_limit:.1f}", "-i", str(source_video),
+             "-vf", "fps=0.5,scale=120:68", "-q:v", "8", str(scan_dir / "f_%04d.jpg")],
+            capture_output=True, timeout=25,
+        )
+        for idx_f, fp in enumerate(sorted(scan_dir.glob("f_*.jpg"))):
+            sc = _frame_map_score(fp)
+            if sc > best_ratio:
+                best_ratio = sc
+                best_ts = round(idx_f * 2.0 + 1.0, 1)
+    except Exception:
+        pass
+    finally:
+        try:
+            for fp in scan_dir.glob("*"):
+                fp.unlink(missing_ok=True)
+            scan_dir.rmdir()
+        except Exception:
+            pass
+
+    if best_ts is not None and best_ratio >= 0.25:
+        new_s = max(0.5, min(best_ts, max(1.0, duration - 3.0)))
+        new_e = round(min(duration - 0.3, new_s + 2.5), 2)
+        updated = list(beats)
+        updated[map_idx] = {**mb, "start_sec": round(new_s, 2), "end_sec": new_e}
+        print(f"[✓ Map Gate] Acto 'map_location' re-encajado al mapa real: {s:.1f}s -> {new_s:.1f}s-{new_e:.1f}s (score={best_ratio:.2f}).")
+        return updated
+
+    raise VisualComplianceRejectedError(
+        f"Guía sin mapa real de localización (score_act2={best_cur:.2f}, max_video={best_ratio:.2f})"
+    )
+
+
 def sanitize_gameplay_beats_against_menus(
     source_video: Path,
     beats: List[Dict[str, Any]],
@@ -890,8 +989,9 @@ def build_multi_beat_guide_package(
         if not plan or not plan.get("beats"):
             return None
 
-        # Fase 1b: filtrar menús/tablas ANTES de narrar
+        # Fase 1b: filtrar menús/tablas y exigir mapa real en Acto 2 ANTES de narrar
         clean_beats = sanitize_gameplay_beats_against_menus(source_video, plan["beats"], dur, work_dir)
+        clean_beats = ensure_map_location_beat(source_video, clean_beats, dur, work_dir)
         # Fase 2: Gemini VE el vídeo ya cortado y redacta el guion exacto de lo que sale en pantalla
         grounded_beats = narrate_compiled_beats_from_video(
             source_video, clean_beats, ctx.get("title", ""), profile=profile, work_dir=work_dir
@@ -978,8 +1078,9 @@ def build_multi_beat_guide_package_from_url(
         if not plan or not plan.get("beats"):
             return None
 
-        # Fase 1b: filtrar menús/tablas ANTES de narrar
+        # Fase 1b: filtrar menús/tablas y exigir mapa real en Acto 2 ANTES de narrar
         clean_beats = sanitize_gameplay_beats_against_menus(src_mp4, plan["beats"], dur, work_dir)
+        clean_beats = ensure_map_location_beat(src_mp4, clean_beats, dur, work_dir)
         # Fase 2: Gemini VE el vídeo ya cortado y redacta el guion exacto de lo que sale en pantalla
         grounded_beats = narrate_compiled_beats_from_video(
             src_mp4, clean_beats, ctx.get("title", ""), profile=profile, work_dir=work_dir
