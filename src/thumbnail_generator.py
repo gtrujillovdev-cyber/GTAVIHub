@@ -336,12 +336,17 @@ def _split_caspahz_two_lines(title_text: str, category_hint: str = "") -> tuple[
     if any(k in blob for k in ("arma", "cuchillo", "pistola", "rifle", "gun", "weapon", "knife", "oro", "gold", "katana", "sniper")):
         line2 = "DE ORO" if ("oro" in blob or "gold" in blob) else "OCULTA"
         return ("ARMA", line2, (255, 122, 0))
-    if re.search(r"\b(coche|coches|auto|autos|bugatti|divo|chiron|ferrari|lambo|emerus|hellfire|cheetah|porsche|gtr|supercar|veh[ií]culo|veh[ií]culos|moto|motos|car|cars)\b", blob):
-        # Intentar extraer marca/modelo concreto para máximo CTR
-        for model in ("BUGATTI", "DIVO", "HELLFIRE", "EMERUS", "CHEETAH", "FERRARI", "LAMBO", "PORSCHE", "GTR"):
+    if re.search(r"\b(coche|coches|auto|autos|bugatti|divo|chiron|thrax|zentorno|adder|banshee|infernus|turismo|krieger|deveste|coquette|comet|dominator|gauntlet|vigero|buffalo|kuruma|insurgent|deluxo|ferrari|lambo|emerus|hellfire|cheetah|porsche|gtr|supercar|veh[ií]culo|veh[ií]culos|moto|motos|car|cars)\b", blob):
+        # Intentar extraer marca/modelo concreto para máximo CTR (evitar "COCHE GRATIS" genérico)
+        for model in (
+            "BUGATTI", "DIVO", "CHIRON", "THRAX", "HELLFIRE", "EMERUS", "CHEETAH",
+            "ZENTORNO", "BANSHEE", "INFERNUS", "TURISMO", "KRIEGER", "DEVESTE",
+            "COQUETTE", "COMET", "GAUNTLET", "VIGERO", "BUFFALO", "KURUMA",
+            "INSURGENT", "DELUXO", "FERRARI", "LAMBO", "PORSCHE", "GTR", "ADDER",
+        ):
             if model.lower() in blob:
                 return (model, "GRATIS", (255, 184, 0))
-        return ("COCHE", "GRATIS", (255, 184, 0))
+        return ("SUPERCOCHE", "GRATIS", (255, 184, 0))
     return ("SECRETO", "GTA 6", (0, 229, 255))
 
 
@@ -455,6 +460,8 @@ def render_caspahz_cover_image(
     title_text: str,
     category_hint: str = "",
     clean_source_video: Optional[Path] = None,
+    cover_line1_override: str = "",
+    cover_line2_override: str = "",
 ) -> Optional[Path]:
     """
     Genera una portada vertical 9:16 full-bleed estilo Caspahz para inyectar en Frame 0 (0.12s):
@@ -550,6 +557,13 @@ def render_caspahz_cover_image(
                 pass
 
     line1, line2, accent_rgb = _split_caspahz_two_lines(title_text, category_hint)
+    # Priorizar el nombre exacto de la recompensa detectado por Gemini Vision (ej: THRAX / GRATIS, RAILGUN / OCULTA)
+    ov1 = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ\$\+\-\.\s]", "", (cover_line1_override or "")).strip().upper()[:14]
+    ov2 = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ\$\+\-\.\s]", "", (cover_line2_override or "")).strip().upper()[:14]
+    if ov1 and ov1 not in ("COCHE", "AUTO", "VIDEO", "CLIP", "GUIA", "GUÍA"):
+        line1 = ov1
+        if ov2:
+            line2 = ov2
 
     # Intentar primero generación cinematográfica vía Gemini Image solo si está habilitada (requiere facturación)
     if (

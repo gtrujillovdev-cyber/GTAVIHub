@@ -340,8 +340,8 @@ Responde SOLO JSON válido:
   "has_burned_english_subs": false,
   "is_gta6_gameplay": true,
   "short_title_es": "TÍTULO VIRAL EN MAYÚSCULAS SIN HASHTAGS",
-  "cover_line1": "1 PALABRA BLANCA (ej: EMERUS, ARMA, DINERO)",
-  "cover_line2": "1-2 PALABRAS ACENTO (ej: GRATIS, OCULTA, +$17K)",
+  "cover_line1": "NOMBRE EXACTO DE LA RECOMPENSA (1-2 PALABRAS, PROHIBIDO 'COCHE' GENÉRICO — ej: THRAX, HELLFIRE, CHEETAH, BANSHEE, TANQUE, RAILGUN, KATANA, BÚNKER)",
+  "cover_line2": "1-2 PALABRAS ACENTO (ej: GRATIS, OCULTO, +$1.5M, SIN PAGAR)",
   "beats": [
     {{"act": "reward_hook", "start_sec": 0.0, "end_sec": 3.5, "narration_es": "..."}},
     {{"act": "map_location", "start_sec": 0.0, "end_sec": 2.6, "narration_es": "..."}},

@@ -345,6 +345,7 @@ def process_single_video(
     report_stage(f"📥 [1/5] Descargando vídeo y pistas originales ({res_label})...")
     multi_beat_active = False
     mb_pkg = None
+    _mb_plan = None
     if os.getenv("GUIDE_MULTI_BEAT_ENABLED", "true").lower() in ("true", "1", "yes"):
         try:
             from .ai_selector import is_location_reward_guide
@@ -975,6 +976,8 @@ def process_single_video(
                 title_text=metadata.get("title", original_title),
                 category_hint=f"{archetype} {original_title}",
                 clean_source_video=video_path,
+                cover_line1_override=(_mb_plan or {}).get("cover_line1", "") if isinstance(_mb_plan, dict) else "",
+                cover_line2_override=(_mb_plan or {}).get("cover_line2", "") if isinstance(_mb_plan, dict) else "",
             )
             if cover_res and cover_res.exists():
                 caspahz_cover_ready = inject_first_frame_cover(output_path, cover_res, duration_sec=0.04)
