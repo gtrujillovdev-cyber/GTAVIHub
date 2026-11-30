@@ -4,7 +4,7 @@
 # ==============================================================================
 set -e
 
-export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+export PATH="$HOME/.deno/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 export PYTHONUNBUFFERED=1
 
 # Unset variables de certificados residuales que apunten a rutas temporales inexistentes
@@ -34,6 +34,11 @@ if [ -f "$HEARTBEAT" ] && pgrep -f "$BOT_PATTERN" >/dev/null 2>&1; then
         pkill -9 -f "yt_dlp" 2>/dev/null || true
         sleep 1
     fi
+fi
+
+# 1b. Auto-higiene de disco: purgar temporales huérfanos (>120 min) en temp/ (evita acumulación de .part tras timeouts)
+if [ -d "$DIR/temp" ]; then
+    find "$DIR/temp" -type f -mmin +120 -delete 2>/dev/null || true
 fi
 
 # 2. Asegurar que el bot de Telegram esté siempre corriendo (Auto-healing 24/7 con prioridad nice 15)

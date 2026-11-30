@@ -150,6 +150,47 @@ def get_yt_dlp_cookie_args() -> list:
     return args
 
 
+def get_yt_dlp_fallback_args() -> list:
+    """
+    Fallback Tier-2 para yt-dlp cuando youtube_cookies.txt caduca o falla la extracción web:
+    usa clientes alternativos (tv_embedded, android_vr) + deno sin cookies caducadas.
+    """
+    args = ["--extractor-args", "youtube:player_client=tv_embedded,android_vr"]
+    for candidate in (Path.home() / ".deno" / "bin" / "deno", Path("/usr/local/bin/deno"), Path("/opt/homebrew/bin/deno")):
+        if candidate.exists():
+            args.extend(["--js-runtimes", f"deno:{candidate}", "--remote-components", "ejs:github"])
+            break
+    return args
+
+
+def notify_yt_dlp_cookie_alert(stderr_text: str) -> None:
+    """
+    Si yt-dlp devuelve error de cookies caducadas / anti-bot de YouTube, avisa 1 sola vez cada 6h
+    por Telegram con el comando exacto de renovación (evita spam y fallos silenciosos).
+    """
+    low = (stderr_text or "").lower()
+    if not any(k in low for k in ("sign in to confirm", "cookies are no longer valid", "only images are available")):
+        return
+    import time
+    stamp_file = DATA_DIR / ".yt_cookie_alert_ts"
+    now = time.time()
+    try:
+        if stamp_file.exists() and (now - float(stamp_file.read_text().strip() or 0)) < 6 * 3600:
+            return
+        stamp_file.write_text(str(int(now)), encoding="utf-8")
+    except Exception:
+        pass
+    try:
+        from .telegram_bot import send_telegram_alert
+        send_telegram_alert(
+            "🍪 *Alerta YouTube Cookies (mbp1):*\n"
+            "YouTube ha pedido re-autenticación a `yt-dlp` (`Sign in to confirm` / formatos bloqueados).\n"
+            "El pipeline intentará fallback automático (`tv_embedded/android_vr`), pero conviene renovar `data/youtube_cookies.txt`."
+        )
+    except Exception:
+        pass
+
+
 def is_quant_busy() -> bool:
     """Detecta si hay un proceso cuantitativo de GaTDSEQ ejecutándose en el equipo."""
     if not CHECK_QUANT_BUSY:

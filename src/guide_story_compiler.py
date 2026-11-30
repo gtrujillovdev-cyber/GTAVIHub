@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .config import TEMP_DIR, get_yt_dlp_cookie_args
+from .config import TEMP_DIR, get_yt_dlp_cookie_args, get_yt_dlp_fallback_args, notify_yt_dlp_cookie_alert
 from .translator import (
     clean_srt_response,
     generate_content_with_retry,
@@ -882,10 +882,11 @@ def build_multi_beat_guide_package_from_url(
             "-f", fmt_sel, "--merge-output-format", "mp4", "-o", str(src_mp4), url
         ], capture_output=True, text=True, timeout=180)
         if dl_res.returncode != 0 or not src_mp4.exists():
-            print(f"[GuideCompiler] Reintentando descarga 4K sin --impersonate ({video_id}, rc={dl_res.returncode})...")
+            notify_yt_dlp_cookie_alert(dl_res.stderr or "")
+            print(f"[GuideCompiler] Reintentando descarga con fallback tv_embedded/android_vr ({video_id}, rc={dl_res.returncode})...")
             src_mp4.unlink(missing_ok=True)
             dl_res = subprocess.run([
-                sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(), "--force-ipv4", "--no-check-certificates",
+                sys.executable, "-m", "yt_dlp", *get_yt_dlp_fallback_args(), "--force-ipv4", "--no-check-certificates",
                 "-f", fmt_sel, "--merge-output-format", "mp4", "-o", str(src_mp4), url
             ], capture_output=True, text=True, timeout=180)
         if dl_res.returncode != 0 or not src_mp4.exists():
