@@ -541,6 +541,7 @@ def render_caspahz_cover_image(
 
     line1, line2, accent_rgb = _split_caspahz_two_lines(title_text, category_hint)
     # Priorizar el nombre exacto de la recompensa detectado por Gemini Vision (ej: THRAX / GRATIS, RAILGUN / OCULTA)
+    import re
     ov1 = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ\$\+\-\.\s]", "", (cover_line1_override or "")).strip().upper()[:14]
     ov2 = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ\$\+\-\.\s]", "", (cover_line2_override or "")).strip().upper()[:14]
     if ov1 and ov1 not in ("COCHE", "AUTO", "VIDEO", "CLIP", "GUIA", "GUÍA"):
