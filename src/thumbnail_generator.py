@@ -498,25 +498,8 @@ def render_caspahz_cover_image(
         if extract_keyframe(sample_video, cand, timestamp_sec=ts) and cand.exists():
             candidates.append(cand)
 
-    def _is_map_or_menu_frame(img_path: Path) -> bool:
-        try:
-            im = Image.open(img_path).convert("RGB").resize((160, 90), Image.Resampling.BILINEAR)
-            px = list(im.getdata())
-            n_px = max(1, len(px))
-            # Mapa de Leonida/GTA: gran proporción de agua cian/turquesa o verde plano (B>115, G>120, R<95)
-            cyan_green = sum(1 for r, g, b in px if (b > 115 and g > 120 and r < 95) or (g > 150 and r < 140 and b < 140))
-            if cyan_green / n_px >= 0.28:
-                return True
-            # Barra superior oscura de menú de pausa (MAP / BRIEF / PROGRESS)
-            top_strip = px[:160 * 10]
-            top_luma = sum((r + g + b) / 3.0 for r, g, b in top_strip) / max(1, len(top_strip))
-            if top_luma < 28.0 and (cyan_green / n_px) >= 0.12:
-                return True
-        except Exception:
-            pass
-        return False
-
-    non_map_candidates = [c for c in candidates if not _is_map_or_menu_frame(c)]
+    from .visual_guards import is_map_or_menu_frame
+    non_map_candidates = [c for c in candidates if not is_map_or_menu_frame(c)]
     pool_for_selection = non_map_candidates if non_map_candidates else candidates
 
     best_frame: Optional[Path] = None

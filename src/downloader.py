@@ -1231,6 +1231,11 @@ def download_video_and_subtitles(
             except subprocess.CalledProcessError as e:
                 err_msg = e.stderr.strip() if e.stderr else str(e)
                 print(f"[!] Intento {attempt_idx+1} falló al descargar vídeo {url}: {err_msg[:120]}")
+                try:
+                    from .config import notify_yt_dlp_cookie_alert
+                    notify_yt_dlp_cookie_alert(err_msg)
+                except Exception:
+                    pass
                 _cleanup_partial_downloads()
             except Exception as e:
                 print(f"[!] Error inesperado descargando vídeo {url}: {e}")

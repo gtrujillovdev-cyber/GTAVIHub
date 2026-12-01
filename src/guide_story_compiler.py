@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import TEMP_DIR, get_yt_dlp_cookie_args, get_yt_dlp_fallback_args, notify_yt_dlp_cookie_alert
+from .visual_guards import VISUAL_COMPLIANCE_PROMPT_RULE, frame_map_score as _frame_map_score
 from .translator import (
     clean_srt_response,
     generate_content_with_retry,
@@ -275,7 +276,7 @@ REGLAS ESTRICTAS:
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa) siempre que coincidan con la guía real y lo que se narra.
 - PROHIBIDO elegir menús de pausa o tablas de estadísticas en los actos de gameplay (actos 1, 3, 4, 5, 6).
 - Español natural de España, directo, fiel a lo que sale en pantalla, sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
-- AUDITORÍA VISUAL OBLIGATORIA: marca `"has_facecam": true` SI aparece una webcam/cara de una persona real superpuesta al gameplay. Marca `"has_burned_english_subs": true` si el vídeo original tiene textos/rótulos/subtítulos GRANDES en inglés quemados encima del gameplay (evitar texto español sobre inglés). Marca `"is_gta6_gameplay": false` si es un anuncio/sponsor de software o vida real.
+- {VISUAL_COMPLIANCE_PROMPT_RULE}
 
 Responde SOLO JSON válido:
 {{
@@ -320,7 +321,7 @@ REGLAS ESTRICTAS:
 - PROHIBIDO elegir tramos con menús de pausa, pantallas de estadísticas/tablas de vehículos, sliders horizontales o pantallas de carga en los actos 1, 3 y 4; esos 3 actos deben ser SIEMPRE gameplay 3D en movimiento.
 - El texto `narration_es` debe ser español natural de España, fiel a lo que sale en pantalla, y sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
 
-- AUDITORÍA VISUAL OBLIGATORIA: marca `"has_facecam": true` SI aparece una webcam/cara de una persona real (streamer/youtuber) superpuesta al gameplay (NO personajes 3D de GTA 6). Marca `"has_burned_english_subs": true` ÚNICAMENTE si el creador editó subtítulos GRANDES en inglés estilo TikTok/Hormozi tapando el centro o parte superior del gameplay (NUNCA por subtítulos pequeños nativos del propio juego GTA 6 en la parte inferior, HUD, mapa o prompts de botones). Marca `"is_gta6_gameplay": false` ÚNICAMENTE si muestra anuncios/sponsors de software (HitPaw, VPNs, apps), pantallas de escritorio o personas en vida real fuera del juego (NUNCA marques false por parecerse a GTA V/Online, ya que GTA 6 comparte estética y HUD similar).
+- {VISUAL_COMPLIANCE_PROMPT_RULE}
 
 Responde SOLO JSON válido:
 {{
@@ -673,22 +674,6 @@ def _measure_segment_motion_and_ui(
     finally:
         f1.unlink(missing_ok=True)
         f2.unlink(missing_ok=True)
-
-
-def _frame_map_score(img_path: Path) -> float:
-    """Devuelve proporción de píxeles cian/turquesa/verde-mapa típicos del mapa de Leonida en GTA 6 (0..1)."""
-    try:
-        from PIL import Image
-        im = Image.open(img_path).convert("RGB").resize((120, 68), Image.Resampling.BILINEAR)
-        px = list(im.getdata())
-        n_px = max(1, len(px))
-        cyan_green = sum(
-            1 for r, g, b in px
-            if (b > 115 and g > 120 and r < 95) or (g > 150 and r < 140 and b < 140)
-        )
-        return cyan_green / n_px
-    except Exception:
-        return 0.0
 
 
 def ensure_map_location_beat(

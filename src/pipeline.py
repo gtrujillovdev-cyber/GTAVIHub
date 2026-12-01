@@ -1022,9 +1022,9 @@ def process_single_video(
         except Exception as e:
             print(f"[Quality Gate] Info (no bloqueante): {e}")
 
-    # 6. Generación de Miniatura de alto CTR
-    report_stage("📸 [4/5] Generando miniatura personalizada de alto impacto...")
+    # 6. Generación de Miniatura de alto CTR (solo si Caspahz Cover no la generó ya en [3/5])
     if not (caspahz_cover_ready and thumb_path.exists()):
+        report_stage("📸 [4/5] Generando miniatura personalizada de alto impacto...")
         create_video_thumbnail(
             video_path=output_path,
             output_thumb_path=thumb_path,

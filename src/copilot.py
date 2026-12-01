@@ -410,6 +410,8 @@ def check_and_auto_approve_expired_videos(timeout_minutes: int = COPILOT_AUTO_AP
     approved = []
     now = datetime.now()
     for item in pending:
+        if item.get("status") == "publishing":
+            continue
         vid_id = item.get("video_id")
         staged_str = item.get("staged_at")
         if not vid_id or not staged_str:

@@ -95,7 +95,7 @@ ENABLE_SERIES_CLASSIFIER = os.getenv("ENABLE_SERIES_CLASSIFIER", "true").lower()
 ENABLE_EXIF_HYGIENE = os.getenv("ENABLE_EXIF_HYGIENE", "true").lower() in ("1", "true", "yes")
 ENABLE_MULTIPLATFORM_COPY = os.getenv("ENABLE_MULTIPLATFORM_COPY", "true").lower() in ("1", "true", "yes")
 ENABLE_REDDIT_SCOUT = os.getenv("ENABLE_REDDIT_SCOUT", "true").lower() in ("1", "true", "yes")
-ENABLE_SEAMLESS_LOOP = os.getenv("ENABLE_SEAMLESS_LOOP", "true").lower() in ("1", "true", "yes")
+ENABLE_SEAMLESS_LOOP = os.getenv("ENABLE_SEAMLESS_LOOP", "false").lower() in ("1", "true", "yes")
 ENABLE_STEM_SEPARATION = os.getenv("ENABLE_STEM_SEPARATION", "false").lower() in ("1", "true", "yes")
 ENABLE_FEEDBACK_LOOP = os.getenv("ENABLE_FEEDBACK_LOOP", "true").lower() in ("1", "true", "yes")
 
