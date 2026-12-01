@@ -381,17 +381,7 @@ def process_single_video(
         return None
 
     lang_to_use = detected_lang if detected_lang in ["es", "en"] else source_lang
-
-    # 1.5 Stem Separation: separar/atenuar musica para evitar Content ID (si habilitado)
     stems_audio_path = None
-    if ENABLE_STEM_SEPARATION and video_path:
-        try:
-            from .stem_separator import process_audio_stems
-            stems_audio_path = process_audio_stems(video_path, video_id)
-            if stems_audio_path:
-                print(f"[Stem Separator] Audio procesado: musica atenuada para evitar Content ID -> {stems_audio_path.name}")
-        except Exception as e:
-            print(f"[Stem Separator] Info: {e}")
 
     # Detectar dimensiones, formato y pacing visual real antes de gastar tokens en audio/IA
     width, height = get_video_dimensions(video_path)
@@ -802,31 +792,10 @@ def process_single_video(
     except Exception:
         pass
 
-    # 5a-bis. Series Classifier: detectar si el clip encaja en una serie recurrente y numerar episodio
-    if ENABLE_SERIES_CLASSIFIER:
-        try:
-            from .series_classifier import classify_and_number
-            series_info = classify_and_number(original_title, metadata)
-            if series_info:
-                print(f"[Series] Detectada serie '{series_info['series_id']}' -> Episodio #{series_info['episode']}")
-                # Inyectar prefijo de serie en el hook si tiene sentido
-                if series_info.get("hook_prefix") and hook_text:
-                    hook_text = f"{series_info['hook_prefix']}\n{hook_text.split(chr(10))[-1]}"
-                metadata["series_info"] = series_info
-        except Exception as e:
-            print(f"[Series] Info: {e}")
-
-    # 5b. Inyectar pinned comment con debate_question + enlaces de afiliado
+    # 5b. Inyectar pinned comment limpio con debate_question
     debate_q = metadata.get("debate_question", "")
     if debate_q and not metadata.get("pinned_comment"):
-        try:
-            from .affiliates import format_pinned_comment_affiliates, format_pinned_comment_clean, is_affiliates_enabled
-            if is_affiliates_enabled():
-                metadata["pinned_comment"] = format_pinned_comment_affiliates(debate_q)
-            else:
-                metadata["pinned_comment"] = format_pinned_comment_clean(debate_q)
-        except Exception:
-            pass
+        metadata["pinned_comment"] = debate_q
 
     # 5. Renderizado final transformado
     stage_msg = "⚙️ [3/5] Renderizando vídeo 9:16 con Doblaje Neural y Subtítulos Dinámicos..." if dub_audio_path else "⚙️ [3/5] Renderizando vídeo 9:16 con VideoToolbox (Subtítulos Hormozi Pop Bounce)..."
@@ -1253,11 +1222,10 @@ def process_single_video(
         "date": datetime.now().isoformat()
     })
 
-    # 8b. Registro en performance_tracker y ChannelSentinel para monitorización 24/7 (solo en subidas reales)
+    # 8b. Registro en performance_tracker para monitorización 24/7 (solo en subidas reales)
     if not dry_run and (auto_upload or publish_all or full_info.get("uploaded_youtube_url")):
         try:
             from .performance_tracker import record_published_video
-            from .channel_sentinel import record_video_for_sentinel, update_realtime_metrics, get_resilient_publishing_target
             record_published_video(
                 video_id=video_id,
                 title=original_title,
@@ -1272,17 +1240,8 @@ def process_single_video(
                 has_frame0_cover=bool(is_caspahz_guide),
                 topic=metadata.get("archetype") or None,
             )
-            record_video_for_sentinel(
-                video_id=video_id,
-                title=original_title,
-                platform_urls=multiplatform_results if multiplatform_results else {"youtube": full_info.get("uploaded_youtube_url", "")},
-                target_channel=get_resilient_publishing_target("youtube"),
-                archetype=metadata.get("archetype", "general")
-            )
-            # Auto-monitorización en segundo plano: rastrear checkpoints de vistas de vídeos previos
-            update_realtime_metrics(max_items=2)
         except Exception as e:
-            print(f"[Pipeline] Info performance_tracker / ChannelSentinel: {e}")
+            print(f"[Pipeline] Info performance_tracker: {e}")
 
     # 9. REGLAS ESTRICTAS DE LIMPIEZA
     # Limpiar todos los archivos de trabajo en temp/

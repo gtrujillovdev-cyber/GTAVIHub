@@ -285,24 +285,13 @@ def select_best_candidate_ai(
     except Exception:
         pass
 
-    # Cargar insights de comentarios (demanda real de los viewers)
     audience_demand = ""
-    try:
-        from .community_manager import COMMENT_INSIGHTS_FILE
-        if COMMENT_INSIGHTS_FILE.exists():
-            insights = json.loads(COMMENT_INSIGHTS_FILE.read_text(encoding="utf-8"))
-            top_topics = insights.get("top_demanded_topics", [])
-            if top_topics:
-                audience_demand = f"TEMAS MÁS PEDIDOS POR LOS VIEWERS (extraído de comentarios reales): {', '.join(top_topics[:5])}"
-    except Exception:
-        pass
 
-    # Cargar radar de tráfico y contexto editorial reciclado en tiempo real
+    # Cargar radar de tráfico en tiempo real
     traffic_radar_summary = {}
     dynamic_editorial_context = ""
     try:
         from .traffic_sentinel import get_latest_traffic_radar
-        from .knowledge_recycler import get_current_editorial_context
         radar = get_latest_traffic_radar()
         traffic_radar_summary = {
             "top_youtube_search_intents": radar.get("top_search_intents", [])[:5],

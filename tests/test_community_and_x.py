@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.community_manager import generate_community_reply, is_safe_follower_comment
 from src.social_publisher import SocialPublisher
 from src import x_scout
 
@@ -31,20 +30,6 @@ class TestTikTokCaptionAesthetics(unittest.TestCase):
         self.assertNotIn("https://", caption)
         self.assertNotIn("Art. 107", caption)
         self.assertEqual(caption.count("#"), 3)
-
-
-class TestCommunityManager(unittest.TestCase):
-    def test_spam_filter(self):
-        self.assertFalse(is_safe_follower_comment("ok"))
-        self.assertFalse(is_safe_follower_comment("Check my profile https://spam.com"))
-        self.assertFalse(is_safe_follower_comment("Gana dinero con crypto telegram"))
-        self.assertTrue(is_safe_follower_comment("Brutal el detalle de las olas en Vice City!"))
-
-    def test_fallback_reply_without_api_key(self):
-        with patch("src.community_manager.GEMINI_API_KEY", ""), patch.dict("os.environ", {"GEMINI_API_KEY": ""}):
-            reply = generate_community_reply("Qué locura de gráficos", video_title="GTA 6 PS5 Pro")
-            self.assertTrue(len(reply) > 10)
-            self.assertNotIn("http", reply.lower())
 
 
 class TestXTasteProfile(unittest.TestCase):

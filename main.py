@@ -210,14 +210,6 @@ def main():
         start_telegram_bot_daemon()
         return
 
-    if args.update_deals:
-        from src.deal_scanner import scan_and_update_deals
-        print("\n[*] Ejecutando escáner y sincronización de ofertas de Amazon (ciclo 3 días)...")
-        res = scan_and_update_deals(force=True, notify_telegram=True)
-        print(f"[✓] {res['message']} (Total ofertas: {res.get('total_deals', 0)})")
-        print(res.get("report", ""))
-        return
-
     if args.viral_radar:
         from src.viral_discovery import scan_viral_radar, print_viral_leaderboard
         print("[*] Iniciando escaneo del Radar Viral de GTA 6...")

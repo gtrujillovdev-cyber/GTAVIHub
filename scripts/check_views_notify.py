@@ -153,26 +153,12 @@ def main():
 if __name__ == "__main__":
     main()
     try:
-        from src.channel_sentinel import update_realtime_metrics
-        updated_sentinel = update_realtime_metrics(max_items=6)
-        if updated_sentinel > 0:
-            print(f"[ChannelSentinel] {updated_sentinel} checkpoints de analíticas actualizados.")
-    except Exception as e:
-        print(f"[ChannelSentinel] Error actualizando checkpoints: {e}")
-    try:
         from src.performance_tracker import fetch_pending_metrics, sync_live_channel_metrics
         synced = sync_live_channel_metrics(limit=25)
         updated_24h = fetch_pending_metrics(max_fetch=8)
         print(f"[PerformanceTracker] Sync live={len(synced)} | métricas 24h actualizadas={updated_24h}")
     except Exception as e:
         print(f"[PerformanceTracker] Aviso actualizando métricas: {e}")
-    try:
-        from src.community_manager import run_autonomous_community_cycle
-        comm = run_autonomous_community_cycle(yt_max=6, ig_max=4)
-        if comm.get("total_replied", 0) > 0:
-            print(f"[Community] Respuestas enviadas: {comm['total_replied']} (YT={comm['youtube']['replied']}, IG={comm['instagram']['replied']})")
-    except Exception as e:
-        print(f"[Community] Error en ciclo autónomo: {e}")
 
     try:
         from src.x_scout import X_PROFILE_DIR, scan_x_timeline
@@ -190,18 +176,3 @@ if __name__ == "__main__":
             x_sync_stamp.write_text(str(datetime.now().timestamp()), encoding="utf-8")
     except Exception as e:
         print(f"[X Scout] Error en ingesta automática de Likes: {e}")
-
-    if os.getenv("ENABLE_INSTAGRAM", "false").lower() in ("true", "1", "yes"):
-        try:
-            from src.story_scheduler import can_publish_story, publish_scheduled_story
-            can_story, story_reason = can_publish_story(force=False)
-            if can_story:
-                print("[Stories] Ventana óptima detectada. Publicando historia autónoma...")
-                res_url, story_name, story_kind = publish_scheduled_story(force=False, dry_run=False)
-                if res_url:
-                    print(f"[Stories] [✓] Historia autónoma publicada con éxito: {story_name} ({story_kind}) -> {res_url}")
-                    send_telegram(f"📸 *¡Nueva Historia en Instagram!*\n\n🌴 *Contenido:* `{story_name}`\n🏷️ *Tipo:* `{story_kind.upper()}`\n🔗 {res_url}")
-            else:
-                print(f"[Stories] Cooldown activo: {story_reason}")
-        except Exception as e:
-            print(f"[Stories] Error en ciclo de historias: {e}")

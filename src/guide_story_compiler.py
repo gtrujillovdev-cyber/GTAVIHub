@@ -891,6 +891,10 @@ def sanitize_gameplay_beats_against_menus(
     w_start = max(0.0, float(window_start)) if window_start is not None else 0.0
     w_end = min(float(source_duration or 0.0), float(window_end)) if window_end is not None else float(source_duration or 0.0)
     max_dur = w_end if w_end > w_start else float(source_duration or 0.0)
+    map_ranges = [
+        (float(mb.get("start_sec", 0.0)), float(mb.get("end_sec", 0.0)))
+        for mb in beats if "map" in str(mb.get("act") or "").lower()
+    ]
 
     for b in beats:
         act = str(b.get("act") or "").lower()
@@ -913,6 +917,9 @@ def sanitize_gameplay_beats_against_menus(
         for delta in (5.0, 10.0, -5.0, 16.0, -10.0, 24.0):
             cand_s = s + delta
             if cand_s < w_start or (max_dur > 0 and cand_s + beat_dur > max_dur - 0.3):
+                continue
+            # Nunca desplazar un acto de gameplay sobre el rango del mapa
+            if any(cand_s < me + 2.0 and (cand_s + beat_dur) > ms - 2.0 for ms, me in map_ranges):
                 continue
             c_mot, c_ui = _measure_segment_motion_and_ui(source_video, cand_s, beat_dur, work_dir)
             if c_mot >= min_motion and not (c_ui >= max_bright_ui_ratio and c_mot < 14.0):

@@ -307,11 +307,10 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
         "approved_at": datetime.now().isoformat()
     })
 
-    # Conexión con PerformanceTracker y ChannelSentinel para monitorización y bucle cerrado
+    # Conexión con PerformanceTracker para monitorización y bucle cerrado
     if yt_url:
         try:
             from .performance_tracker import record_published_video
-            from .channel_sentinel import record_video_for_sentinel
             tt_url = (multiplatform_results or {}).get("tiktok") if isinstance(multiplatform_results, dict) else None
             record_published_video(
                 video_id=video_id,
@@ -325,18 +324,6 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
                 preset=data.get("preset") or "D_89%",
                 has_frame0_cover=bool(data.get("has_frame0_cover", True)),
                 topic=(metadata or {}).get("archetype") or None,
-            )
-            plat_urls = {"youtube": yt_url}
-            if multiplatform_results:
-                for p, p_res in multiplatform_results.items():
-                    if p_res and str(p_res).startswith("http"):
-                        plat_urls[p] = str(p_res)
-            record_video_for_sentinel(
-                video_id=video_id,
-                title=data.get("original_title", "GTA 6 Video"),
-                archetype=metadata.get("archetype", "general"),
-                target_channel="extra",
-                platform_urls=plat_urls
             )
         except Exception as e:
             print(f"[Co-Pilot] Aviso registrando telemetría: {e}")

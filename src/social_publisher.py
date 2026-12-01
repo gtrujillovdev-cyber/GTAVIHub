@@ -1478,11 +1478,7 @@ class SocialPublisher:
             if plat == "youtube":
                 target_privacy = metadata.get("privacy") or os.getenv("YOUTUBE_PRIVACY_STATUS", "public")
                 pinned_comment = metadata.get("pinned_comment")
-                try:
-                    from .channel_sentinel import get_resilient_publishing_target
-                    target_yt = metadata.get("target_channel") or get_resilient_publishing_target("youtube")
-                except Exception:
-                    target_yt = "youtube_extra"
+                target_yt = metadata.get("target_channel") or "youtube_extra"
                 target_acc = "extra" if "extra" in str(target_yt) else "main"
                 url = self.publish_to_youtube(
                     video_path,

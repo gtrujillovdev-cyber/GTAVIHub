@@ -1280,23 +1280,6 @@ def handle_callback_query(cq: Dict[str, Any]):
             send_telegram_alert(f"❌ Error actualizando tráfico: {e}")
         return
 
-    if data == "knowledge:recycle":
-        answer_callback_query(cq_id, "Reciclando conocimiento...")
-        try:
-            from .knowledge_recycler import recycle_knowledge, format_recycler_telegram_message
-            state = recycle_knowledge(force=True)
-            msg_txt = format_recycler_telegram_message(state)
-            keyboard = {
-                "inline_keyboard": [
-                    [{"text": "🛰️ Ver Radar de Tráfico", "callback_data": "traffic:refresh"}],
-                    [{"text": "🔄 Forzar Reciclaje Ahora", "callback_data": "knowledge:recycle"}]
-                ]
-            }
-            send_telegram_alert(msg_txt, reply_markup=keyboard)
-        except Exception as e:
-            send_telegram_alert(f"❌ Error reciclando conocimiento: {e}")
-        return
-
     # F) Acciones de Sistema y Reinicio de Emergencia
     if data == "system:ask_restart":
         answer_callback_query(cq_id)
@@ -1333,23 +1316,6 @@ def handle_callback_query(cq: Dict[str, Any]):
             + "Se han cancelado procesos secundarios y limpiado temporales. El bot está libre para recibir nuevos comandos.",
             reply_markup=get_system_actions_inline_keyboard()
         )
-        return
-
-    if data == "deals_force_update":
-        answer_callback_query(cq_id, "Actualizando ofertas...")
-        edit_telegram_message(msg_id, "🔄 *Sincronizando y actualizando ofertas en Amazon...*")
-        try:
-            from .deal_scanner import scan_and_update_deals
-            res = scan_and_update_deals(force=True, notify_telegram=False)
-            keyboard = {
-                "inline_keyboard": [
-                    [{"text": "🔄 Forzar Actualización Ahora", "callback_data": "deals_force_update"}],
-                    [{"text": "🌐 Ver Linktree Oficial", "url": "https://linktr.ee/gtavihubextra"}]
-                ]
-            }
-            edit_telegram_message(msg_id, res["report"], reply_markup=keyboard)
-        except Exception as e:
-            edit_telegram_message(msg_id, f"⚠️ Error actualizando ofertas: {e}")
         return
 
     answer_callback_query(cq_id)
@@ -1438,16 +1404,6 @@ def start_telegram_bot_daemon():
                 start_telegram_bot_daemon._last_deals_check = _now_ts
             if not hasattr(start_telegram_bot_daemon, '_last_metrics_check'):
                 start_telegram_bot_daemon._last_metrics_check = _now_ts
-            if _now_ts - start_telegram_bot_daemon._last_deals_check > 3600:
-                start_telegram_bot_daemon._last_deals_check = _now_ts
-                try:
-                    from .affiliates import is_affiliates_enabled
-                    from .deal_scanner import should_update_deals, scan_and_update_deals
-                    # Solo sincroniza internamente si los afiliados están activos (cero spam a Telegram)
-                    if is_affiliates_enabled() and should_update_deals():
-                        scan_and_update_deals(notify_telegram=False)
-                except Exception as e:
-                    print(f"[DealScanner] Error en chequeo automático: {e}")
 
             # Métricas pasivas y auto-diagnóstico en segundo plano (100% silencioso)
             try:
@@ -1477,45 +1433,6 @@ def start_telegram_bot_daemon():
                         print(f"[AutoDiagnosis] {diag['diagnosed_count']} correcciones aplicadas al playbook.")
                 except Exception as e:
                     print(f"[PerformanceTracker] Error obteniendo métricas: {e}")
-
-                # Community Manager: responder comentarios en YouTube e Instagram
-                try:
-                    from .community_manager import run_autonomous_community_cycle
-                    comm = run_autonomous_community_cycle(yt_max=6, ig_max=4, x_likes_max=10, x_follows_max=5)
-                    total = comm.get("total_replied", 0)
-                    x_likes = comm.get("total_x_likes", 0)
-                    if total > 0 or x_likes > 0:
-                        yt_n = comm.get("youtube", {}).get("replied", 0)
-                        ig_n = comm.get("instagram", {}).get("replied", 0)
-                        print(f"[Community Manager] {total} respuestas (YT={yt_n}, IG={ig_n}), X: {x_likes} likes")
-                except Exception as e:
-                    print(f"[Community Manager] Info: {e}")
-
-            # Transición automática a Fase Estreno al cruzar las 00:00 CET (comprobación cada 5 min)
-            if not hasattr(start_telegram_bot_daemon, '_last_phase_check'):
-                start_telegram_bot_daemon._last_phase_check = 0
-            if _now_ts - start_telegram_bot_daemon._last_phase_check > 300:
-                start_telegram_bot_daemon._last_phase_check = _now_ts
-                try:
-                    from .config import is_gameplay_enabled
-                    from .knowledge_recycler import load_dynamic_knowledge, recycle_knowledge
-                    from .traffic_sentinel import scan_realtime_traffic
-                    if is_gameplay_enabled():
-                        dk_state = load_dynamic_knowledge()
-                        if dk_state.get("current_phase") == "pre_launch":
-                            def _activate_launch_phase():
-                                try:
-                                    recycle_knowledge(force=True)
-                                    scan_realtime_traffic(save=True)
-                                    send_telegram_alert(
-                                        "🚀 *FASE DE ESTRENO ACTIVADA (2026-11-19)*\n"
-                                        "Conocimiento editorial y radar de tráfico actualizados automáticamente para gameplay real."
-                                    )
-                                except Exception as ph_err:
-                                    print(f"[PhaseTransition] Error actualizando fase: {ph_err}")
-                            threading.Thread(target=_activate_launch_phase, daemon=True).start()
-                except Exception as e:
-                    print(f"[PhaseTransition] Error comprobando transición de fase: {e}")
 
             # Planificador Adaptativo Anti-Detección (Horarios Aleatorios en Franjas Orgánicas)
             now_dt = datetime.now()
@@ -1775,42 +1692,6 @@ def start_telegram_bot_daemon():
                     except Exception as e:
                         send_telegram_alert(f"❌ Error en radar de tráfico: {e}")
 
-                elif cmd in ["/recycle", "/fase", "/conocimiento"]:
-                    try:
-                        from .knowledge_recycler import recycle_knowledge, format_recycler_telegram_message
-                        send_telegram_alert("🔄 *Reciclando conocimiento de GTA 6 y actualizando fase editorial...*")
-                        state = recycle_knowledge(force=True)
-                        msg_txt = format_recycler_telegram_message(state)
-                        keyboard = {
-                            "inline_keyboard": [
-                                [{"text": "🛰️ Ver Radar de Tráfico", "callback_data": "traffic:refresh"}],
-                                [{"text": "🔄 Forzar Reciclaje Ahora", "callback_data": "knowledge:recycle"}]
-                            ]
-                        }
-                        send_telegram_alert(msg_txt, reply_markup=keyboard)
-                    except Exception as e:
-                        send_telegram_alert(f"❌ Error reciclando conocimiento: {e}")
-
-                elif cmd in ["/deals", "/ofertas", "🛒"] or text == "🛒 Ofertas Amazon":
-                    try:
-                        from .deal_scanner import scan_and_update_deals, load_deals_state, format_deals_report
-                        if "--update" in text or "actualizar" in text.lower() or "forzar" in text.lower():
-                            send_telegram_alert("🔄 *Sincronizando y forzando actualización de ofertas en Amazon...*")
-                            res = scan_and_update_deals(force=True, notify_telegram=False)
-                            send_telegram_alert(res["report"], reply_markup=get_persistent_menu_keyboard())
-                        else:
-                            state = load_deals_state()
-                            report = format_deals_report(state)
-                            keyboard = {
-                                "inline_keyboard": [
-                                    [{"text": "🔄 Forzar Actualización Ahora", "callback_data": "deals_force_update"}],
-                                    [{"text": "🌐 Ver Linktree Oficial", "url": "https://linktr.ee/gtavihubextra"}]
-                                ]
-                            }
-                            send_telegram_alert(report, reply_markup=keyboard)
-                    except Exception as e:
-                        send_telegram_alert(f"⚠️ Error consultando ofertas: {e}", reply_markup=get_persistent_menu_keyboard())
-
                 elif cmd in ["/winners", "/ganadores", "/replicar"]:
                     send_telegram_alert("🏆 *Analizando clips recientes de @GTAVIHubExtra y actualizando ángulo ganador...*")
                     def _run_winners():
@@ -1926,48 +1807,6 @@ def start_telegram_bot_daemon():
                                     ACTIVE_TASK = None
                         t = threading.Thread(target=_run_x_scout, args=(allowed_chat_id,), daemon=True)
                         t.start()
-
-                elif cmd in ["/xstatus", "/xengagement", "/xengage"]:
-                    def _run_x_status():
-                        try:
-                            from .community_manager import _load_x_engagement_state
-                            state = _load_x_engagement_state()
-                            today_str = datetime.now().strftime("%Y-%m-%d")
-                            if state.get("today_date") != today_str:
-                                state = {"today_date": today_str, "likes_today": 0, "follows_today": 0}
-                            x_handle = os.getenv("X_USERNAME", "gtavihubextra").strip().lstrip("@")
-                            x_storage = Path(os.getenv("BASE_DIR", str(Path(__file__).resolve().parent.parent))) / "assets" / ".browser_profiles" / "x_storage_state.json"
-                            session_ok = "🟢 Activa" if x_storage.exists() else "🔴 Sin configurar"
-                            msg = (
-                                "🐦 *ESTADO DE X/TWITTER (@" + x_handle + ")*\n"
-                                + ("═" * 36) + "\n\n"
-                                + f"• *Sesion:* `{session_ok}`\n"
-                                + f"• *Likes hoy:* `{state.get('likes_today', 0)}/{os.getenv('MAX_X_LIKES_PER_DAY', '20')}`\n"
-                                + f"• *Follows hoy:* `{state.get('follows_today', 0)}/{os.getenv('MAX_X_FOLLOWS_PER_DAY', '10')}`\n\n"
-                                + "💡 _Usa_ `/xengage force` _para ejecutar un ciclo de engagement ahora._"
-                            )
-                            send_telegram_alert(msg, reply_markup=get_persistent_menu_keyboard())
-                        except Exception as e:
-                            send_telegram_alert(f"⚠️ Error consultando estado de X: {e}")
-
-                    if "force" in text.lower():
-                        def _run_x_engage():
-                            try:
-                                send_telegram_alert("🐦 *Ejecutando ciclo de engagement en X...*\n_(Likes, follows y followbacks con delays humanos)_")
-                                from .community_manager import run_x_engagement_cycle
-                                res = run_x_engagement_cycle(max_likes=10, max_follows=5, max_followbacks=3)
-                                msg = (
-                                    "🐦 *CICLO DE ENGAGEMENT EN X COMPLETADO*\n"
-                                    + ("═" * 36) + "\n\n"
-                                    + f"• *Likes dados:* `{res.get('total_x_likes', 0)}`\n"
-                                    + f"• *Follows nuevos:* `{res.get('total_x_follows', 0)}`\n"
-                                )
-                                send_telegram_alert(msg, reply_markup=get_persistent_menu_keyboard())
-                            except Exception as e:
-                                send_telegram_alert(f"⚠️ Error en engagement de X: {e}")
-                        threading.Thread(target=_run_x_engage, daemon=True).start()
-                    else:
-                        threading.Thread(target=_run_x_status, daemon=True).start()
 
                 elif cmd in ["/copilot", "🛡️"] or text == "🛡️ Modo Co-Pilot":
                     enabled = is_copilot_enabled()
