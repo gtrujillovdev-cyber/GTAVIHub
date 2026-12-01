@@ -4,6 +4,7 @@ performance_tracker.py — Bucle de feedback post-publicación (24h)
 Registra cada vídeo publicado y rastrea sus métricas reales 24h después
 para alimentar al Learning Engine con datos de rendimiento concretos.
 """
+import os
 import sys
 import json
 import subprocess
@@ -14,22 +15,48 @@ from typing import Dict, Any, List, Optional
 from .config import DATA_DIR
 
 PERF_FILE = DATA_DIR / "performance_records.json"
+SNAPSHOT_WINDOWS = (
+    ("1h", 0.9),
+    ("6h", 5.5),
+    ("24h", 23.0),
+    ("48h", 47.0),
+    ("7d", 167.0),
+)
+
+
+def _default_snapshots() -> Dict[str, Any]:
+    return {k: None for k, _ in SNAPSHOT_WINDOWS}
+
 
 def _load_records() -> List[Dict[str, Any]]:
     if not PERF_FILE.exists():
         return []
     try:
         with open(PERF_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception as e:
+        print(f"[PerformanceTracker] Error leyendo {PERF_FILE}: {e}")
         return []
+
 
 def _save_records(records: List[Dict[str, Any]]) -> None:
     try:
-        with open(PERF_FILE, "w", encoding="utf-8") as f:
+        PERF_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = PERF_FILE.with_suffix(".json.tmp")
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(records, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, PERF_FILE)
     except Exception as e:
         print(f"[PerformanceTracker] Error guardando registros: {e}")
+
+
+def _extract_tiktok_id(url: str) -> str:
+    if not url or not isinstance(url, str):
+        return ""
+    if "/video/" in url:
+        return url.split("/video/", 1)[1].split("?", 1)[0].split("/", 1)[0].strip()
+    return ""
 
 def _extract_youtube_id(url: str) -> str:
     """Extrae el video ID de YouTube desde URLs youtu.be, watch?v= o /shorts/."""
@@ -58,20 +85,48 @@ def record_published_video(
 ) -> None:
     """
     Registra un vídeo recién publicado en performance_records.json
-    con etiquetas A/B de experimento y estructura de snapshots 6h/24h/48h.
+    con etiquetas A/B de experimento y estructura de snapshots 1h/6h/24h/48h/7d.
     """
     records = _load_records()
     yt_vid = _extract_youtube_id(youtube_url)
-    # Evitar duplicados por video_id o youtube_video_id
+    tt_url = kwargs.get("tiktok_url")
+    tt_vid = kwargs.get("tiktok_video_id") or _extract_tiktok_id(tt_url or "")
+    x_url = kwargs.get("x_url")
+    dur_sec = kwargs.get("duration_sec")
+    if dur_sec is not None:
+        try:
+            dur_sec = round(float(dur_sec), 1)
+        except Exception:
+            dur_sec = None
+
+    # Evitar duplicados por video_id, youtube_video_id o tiktok_video_id
     for existing in records:
-        if existing.get("video_id") == video_id or (yt_vid and existing.get("youtube_video_id") == yt_vid):
-            # Enriquecer si faltaba youtube_url o experiment
+        same_id = existing.get("video_id") == video_id
+        same_yt = bool(yt_vid and existing.get("youtube_video_id") == yt_vid)
+        same_tt = bool(tt_vid and existing.get("tiktok_video_id") == tt_vid)
+        if same_id or same_yt or same_tt:
+            if title and (not existing.get("title") or existing.get("title") == existing.get("original_title")):
+                existing["title"] = title
+            if kwargs.get("original_title") and not existing.get("original_title"):
+                existing["original_title"] = kwargs["original_title"]
             if youtube_url and not existing.get("youtube_url"):
                 existing["youtube_url"] = youtube_url
             if yt_vid and not existing.get("youtube_video_id"):
                 existing["youtube_video_id"] = yt_vid
-            if kwargs.get("tiktok_url") and not existing.get("tiktok_url"):
-                existing["tiktok_url"] = kwargs["tiktok_url"]
+            if tt_url and (not existing.get("tiktok_url") or "/video/" in str(tt_url)):
+                existing["tiktok_url"] = tt_url
+            if tt_vid and not existing.get("tiktok_video_id"):
+                existing["tiktok_video_id"] = tt_vid
+            if x_url and not existing.get("x_url"):
+                existing["x_url"] = x_url
+            exp = existing.setdefault("experiment", {})
+            if dur_sec is not None and exp.get("duration_sec") is None:
+                exp["duration_sec"] = dur_sec
+            if kwargs.get("upload_channel") and not exp.get("upload_channel"):
+                exp["upload_channel"] = kwargs["upload_channel"]
+            snaps = existing.setdefault("snapshots", _default_snapshots())
+            for k, _ in SNAPSHOT_WINDOWS:
+                snaps.setdefault(k, None)
             _save_records(records)
             return
 
@@ -80,16 +135,20 @@ def record_published_video(
         "source_type": kwargs.get("source_type") or ("native_short" if is_short else "16:9_multibeat"),
         "preset": kwargs.get("preset") or "D_89%",
         "has_frame0_cover": bool(kwargs.get("has_frame0_cover", True)),
-        "duration_sec": kwargs.get("duration_sec"),
+        "duration_sec": dur_sec,
         "topic": kwargs.get("topic") or classify_clip_angle(title),
         "publish_slot": kwargs.get("publish_slot") or now_dt.strftime("%H:%M"),
+        "upload_channel": kwargs.get("upload_channel") or ("playwright" if tt_url else "youtube_api"),
     }
     records.append({
         "video_id": video_id,
         "youtube_video_id": yt_vid or None,
+        "tiktok_video_id": tt_vid or None,
         "title": title,
+        "original_title": kwargs.get("original_title"),
         "youtube_url": youtube_url,
-        "tiktok_url": kwargs.get("tiktok_url"),
+        "tiktok_url": tt_url,
+        "x_url": x_url,
         "base_score": base_score,
         "velocity_vpd": velocity_vpd,
         "days_old": days_old,
@@ -100,33 +159,101 @@ def record_published_video(
         "views_24h": None,
         "likes_24h": None,
         "comments_24h": None,
+        "avg_view_percentage": None,
+        "avg_view_duration_sec": None,
+        "stayed_to_watch_pct": None,
+        "swiped_away_pct": None,
         "experiment": experiment,
-        "snapshots": {"6h": None, "24h": None, "48h": None},
+        "snapshots": _default_snapshots(),
     })
     _save_records(records)
 
-def fetch_pending_metrics(max_fetch: int = 5) -> int:
+
+def sync_youtube_analytics_retention(limit: int = 25) -> Dict[str, Any]:
     """
-    Busca vídeos publicados hace más de 23h cuyas métricas aún no se han recogido
-    y actualiza sus views/likes reales priorizando YouTube Data API v3 y usando yt-dlp como respaldo.
-    Retorna el número de registros actualizados.
+    Sincroniza métricas reales de retención desde YouTube Analytics API v2.
+    Nunca inventa datos: si falta scope `yt-analytics.readonly`, lo registra explícitamente.
+    """
+    from .youtube_analytics import fetch_youtube_analytics_metrics
+
+    records = _load_records()
+    yt_ids = []
+    for r in reversed(records):
+        yid = r.get("youtube_video_id") or _extract_youtube_id(r.get("youtube_url", ""))
+        if yid and yid not in yt_ids:
+            yt_ids.append(yid)
+        if len(yt_ids) >= limit:
+            break
+
+    res = fetch_youtube_analytics_metrics(yt_ids)
+    try:
+        from .learning_engine import load_viral_playbook, save_viral_playbook
+        pb = load_viral_playbook()
+        diag = pb.setdefault("channel_diagnosis", {})
+        diag["yt_analytics_status"] = {
+            "ok": bool(res.get("ok")),
+            "status": res.get("status"),
+            "reason": res.get("reason", ""),
+            "checked_at": datetime.now().isoformat(),
+        }
+        save_viral_playbook(pb)
+    except Exception as e:
+        print(f"[PerformanceTracker] Aviso guardando estado YT Analytics en playbook: {e}")
+
+    if not res.get("ok"):
+        print(f"[PerformanceTracker] YT Analytics: {res.get('status')} — {res.get('reason')}")
+        return res
+
+    metrics_map = res.get("metrics") or {}
+    updated = 0
+    for r in records:
+        yid = r.get("youtube_video_id")
+        if yid and yid in metrics_map:
+            m = metrics_map[yid]
+            r["avg_view_percentage"] = m.get("avg_view_percentage")
+            r["avg_view_duration_sec"] = m.get("avg_view_duration_sec")
+            r["shares_live"] = m.get("shares")
+            r["subscribers_gained"] = m.get("subscribers_gained")
+            r["analytics_synced_at"] = datetime.now().isoformat()
+            updated += 1
+    if updated > 0:
+        _save_records(records)
+    return {**res, "updated": updated}
+
+
+def fetch_pending_metrics(max_fetch: int = 10) -> int:
+    """
+    Actualiza métricas reales de YouTube Data API, TikTok, YouTube Analytics (si hay scope)
+    y fallback yt-dlp para capturar snapshots 1h / 6h / 24h / 48h / 7d.
     """
     try:
-        sync_live_channel_metrics(limit=max(12, max_fetch * 2))
-    except Exception:
-        pass
+        sync_live_channel_metrics(limit=max(25, max_fetch * 3))
+    except Exception as e:
+        print(f"[PerformanceTracker] Error en sync_live_channel_metrics: {e}")
+
     try:
         from .learning_engine import sync_tiktok_insights_to_playbook
-        sync_tiktok_insights_to_playbook()
-    except Exception:
-        pass
+        tt_res = sync_tiktok_insights_to_playbook()
+        if not tt_res.get("ok"):
+            print(f"[PerformanceTracker] TikTok sync aviso: {tt_res.get('reason')}")
+    except Exception as e:
+        print(f"[PerformanceTracker] Error en sync_tiktok_insights_to_playbook: {e}")
+
+    try:
+        sync_youtube_analytics_retention(limit=max(25, max_fetch * 3))
+    except Exception as e:
+        print(f"[PerformanceTracker] Error en sync_youtube_analytics_retention: {e}")
+
     records = _load_records()
     now = datetime.now(timezone.utc)
+    now_local = datetime.now()
     updated = 0
 
     for rec in records:
-        if rec.get("metrics_fetched_at"):
-            continue
+        snaps = rec.setdefault("snapshots", _default_snapshots())
+        for k, _ in SNAPSHOT_WINDOWS:
+            snaps.setdefault(k, None)
+
         published_at_str = rec.get("published_at", "")
         if not published_at_str:
             continue
@@ -139,7 +266,10 @@ def fetch_pending_metrics(max_fetch: int = 5) -> int:
             continue
 
         age_hours = (now - published_at).total_seconds() / 3600
-        if age_hours < 23:
+        needs_24h = age_hours >= 23.0 and not rec.get("metrics_fetched_at")
+        needs_48h = age_hours >= 47.0 and snaps.get("48h") is None
+        needs_7d = age_hours >= 167.0 and snaps.get("7d") is None
+        if not (needs_24h or needs_48h or needs_7d):
             continue
 
         url = rec.get("youtube_url", "")
@@ -157,17 +287,32 @@ def fetch_pending_metrics(max_fetch: int = 5) -> int:
 
             if res.returncode == 0 and res.stdout.strip():
                 parts = res.stdout.strip().split("\t")
-                rec["views_24h"] = int(parts[0]) if len(parts) > 0 and parts[0].isdigit() else None
-                rec["likes_24h"] = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
-                rec["comments_24h"] = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
-                # Engagement rate como proxy de retención (likes+comments*3 / views)
-                v = rec.get("views_24h") or 0
-                l = rec.get("likes_24h") or 0
-                c = rec.get("comments_24h") or 0
-                rec["engagement_rate_24h"] = round((l + c * 3) / max(v, 1), 4) if v > 0 else 0
-                rec["metrics_fetched_at"] = now.isoformat()
+                v = int(parts[0]) if len(parts) > 0 and parts[0].isdigit() else None
+                l = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+                c = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else None
+                eng_rate = round(((l or 0) + (c or 0) * 3) / max(v or 0, 1), 4) if (v or 0) > 0 else 0.0
+                if needs_24h:
+                    rec["views_24h"] = v
+                    rec["likes_24h"] = l
+                    rec["comments_24h"] = c
+                    rec["engagement_rate_24h"] = eng_rate
+                    rec["metrics_fetched_at"] = now.isoformat()
+                snap_payload = {
+                    "views": v,
+                    "likes": l,
+                    "comments": c,
+                    "vph": round((v or 0) / max(age_hours, 0.5), 1),
+                    "engagement_rate": eng_rate,
+                    "tiktok_views": rec.get("tiktok_views"),
+                    "tiktok_likes": rec.get("tiktok_likes"),
+                    "avg_view_percentage": rec.get("avg_view_percentage"),
+                    "captured_at": now_local.isoformat(),
+                }
+                for w_key, w_hours in SNAPSHOT_WINDOWS:
+                    if age_hours >= w_hours and snaps.get(w_key) is None:
+                        snaps[w_key] = snap_payload
                 updated += 1
-                print(f"[PerformanceTracker] Métricas actualizadas: {rec['title'][:40]} — {rec['views_24h']} vistas (engagement: {rec['engagement_rate_24h']:.3f})")
+                print(f"[PerformanceTracker] Métricas actualizadas: {rec.get('title','')[:40]} — {v} vistas (engagement: {eng_rate:.3f})")
         except Exception as e:
             print(f"[PerformanceTracker] Error obteniendo métricas para {url}: {e}")
 
@@ -368,6 +513,8 @@ def sync_live_channel_metrics(limit: int = 12) -> List[Dict[str, Any]]:
             by_yt_id[vid] = entry
 
         entry["youtube_video_id"] = vid
+        if v.get("title") and (not entry.get("title") or entry.get("title") == entry.get("original_title")):
+            entry["title"] = v.get("title")
         entry["views_live"] = views
         entry["likes_live"] = likes
         entry["comments_live"] = comments
@@ -376,22 +523,27 @@ def sync_live_channel_metrics(limit: int = 12) -> List[Dict[str, Any]]:
         entry["age_hours"] = round(age_hours, 2)
         entry["angle"] = angle
         entry["last_live_sync_at"] = now_local.isoformat()
+        exp = entry.setdefault("experiment", {})
+        if v.get("duration_sec") is not None and exp.get("duration_sec") is None:
+            exp["duration_sec"] = v.get("duration_sec")
 
-        snaps = entry.setdefault("snapshots", {"6h": None, "24h": None, "48h": None})
+        snaps = entry.setdefault("snapshots", _default_snapshots())
+        for w_key, _ in SNAPSHOT_WINDOWS:
+            snaps.setdefault(w_key, None)
         snap_payload = {
             "views": views,
             "likes": likes,
             "comments": comments,
             "vph": vph,
             "engagement_rate": eng_rate,
+            "tiktok_views": entry.get("tiktok_views"),
+            "tiktok_likes": entry.get("tiktok_likes"),
+            "avg_view_percentage": entry.get("avg_view_percentage"),
             "captured_at": now_local.isoformat(),
         }
-        if age_hours >= 5.5 and snaps.get("6h") is None:
-            snaps["6h"] = snap_payload
-        if age_hours >= 23.0 and snaps.get("24h") is None:
-            snaps["24h"] = snap_payload
-        if age_hours >= 47.0 and snaps.get("48h") is None:
-            snaps["48h"] = snap_payload
+        for w_key, w_hours in SNAPSHOT_WINDOWS:
+            if age_hours >= w_hours and snaps.get(w_key) is None:
+                snaps[w_key] = snap_payload
 
         if age_hours >= 23.0 and entry.get("views_24h") is None:
             entry["views_24h"] = views
@@ -608,7 +760,7 @@ def recalibrate_scoring_weights() -> Dict[str, Any]:
 
 
 def format_winner_replication_report(summary: Dict[str, Any]) -> str:
-    """Formatea el informe táctico de clips ganadores y réplica para Telegram."""
+    """Formatea el informe táctico de clips ganadores, diagnóstico A/B y réplica para Telegram."""
     if not summary.get("ok"):
         return f"⚠️ *Radar de Ganadores:* {summary.get('reason', 'Sin métricas disponibles aún.')}"
 
@@ -619,7 +771,7 @@ def format_winner_replication_report(summary: Dict[str, Any]) -> str:
         "🏆 *RADAR DE CLIPS GANADORES & RÉPLICA AUTOMÁTICA*",
         "═" * 34,
         f"🎯 *Ángulo ganador actual:* `{label}`",
-        "_(El selector IA ya prioriza (+18 pts) candidatos de este mismo tema en la siguiente ronda)_\n",
+        "_(El selector IA prioriza (+22 pts) temas >=P75 y penaliza (-35 pts) temas muertos)_\n",
         "📊 *Top rendimiento reciente (@GTAVIHubExtra):*",
     ]
     for idx, c in enumerate(top_clips[:4], 1):
@@ -629,6 +781,17 @@ def format_winner_replication_report(summary: Dict[str, Any]) -> str:
             f"{medal} *{title_clean}*\n"
             f"   👁 `{c['views']}` (`{c['views_per_hour']}/h`) | ❤️ `{c['likes']}` | 💬 `{c['comments']}` | _{c['age_hours']}h_"
         )
+
+    ab = compute_topic_and_experiment_diagnostics(days=30)
+    if ab.get("ok"):
+        lines.append(f"\n🧪 *Diagnóstico A/B (Mediana={ab.get('median_views',0)} | P75={ab.get('p75_views',0)}):*")
+        if ab.get("by_duration"):
+            lines.append("• ⏱️ Duración: " + " | ".join(f"`{k}`:{v['avg_views']}({v['clips']})" for k, v in list(ab["by_duration"].items())[:4]))
+        if ab.get("by_upload_channel"):
+            lines.append("• 📤 Canal: " + " | ".join(f"`{k}`:{v['avg_views']}({v['clips']})" for k, v in list(ab["by_upload_channel"].items())[:3]))
+        if ab.get("penalized_topics"):
+            lines.append(f"• 🚫 Temas muertos penalizados: `{', '.join(ab['penalized_topics'])}`")
+
     if winner.get("url"):
         lines.append(f"\n🔗 *Clip #1:* {winner['url']}")
     return "\n".join(lines)
@@ -846,11 +1009,131 @@ def _effective_views(rec: Dict[str, Any]) -> int:
     return int(yt_v or 0) + int(tt_v or 0)
 
 
+def _duration_bucket(dur: Optional[float]) -> str:
+    if dur is None or dur <= 0:
+        return "sin_dato"
+    if dur <= 15.0:
+        return "12-15s"
+    if dur <= 19.5:
+        return "16-19s"
+    if dur <= 35.0:
+        return "20-35s"
+    return ">35s"
+
+
+def _title_hook_style(title: str) -> str:
+    import re
+    t = (title or "").lower()
+    if re.search(r"(\$\d|\d+k|\d+\.\d+|#\d+|\d+\s*(mil|millones|minutos|segundos))", t):
+        return "cifra"
+    if any(k in t for k in ("dónde", "donde", "ubicación", "ubicacion", "mapa", "búnker", "bunker", "mansión", "mansion")):
+        return "ubicacion"
+    if any(k in t for k in ("bugatti", "ferrari", "rolls", "bravado", "emerus", "fusil", "black eagle", "cuchillo", "arma", "coche", "supercoche")):
+        return "modelo_exacto"
+    return "otro"
+
+
+def compute_topic_and_experiment_diagnostics(days: int = 30) -> Dict[str, Any]:
+    """
+    Calcula mediana, p75, temas muertos (>=3 clips bajo mediana / <300 vistas o <20% retención),
+    temas ganadores (>=p75) y tabla A/B por duración, canal de subida y estilo de portada/gancho.
+    """
+    records = _load_records()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))
+    scoped: List[Dict[str, Any]] = []
+    for r in records:
+        if r.get("views_live") is None and r.get("views_24h") is None and r.get("tiktok_views") is None:
+            continue
+        pub = r.get("published_at") or ""
+        in_win = True
+        if pub:
+            try:
+                dt = datetime.fromisoformat(pub.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.astimezone()
+                if dt.astimezone(timezone.utc) < cutoff:
+                    in_win = False
+            except Exception:
+                in_win = True
+        if in_win:
+            scoped.append(r)
+
+    if not scoped:
+        return {
+            "ok": False,
+            "median_views": 0,
+            "p75_views": 0,
+            "penalized_topics": [],
+            "boosted_topics": [],
+            "by_duration": {},
+            "by_upload_channel": {},
+            "by_hook_style": {},
+        }
+
+    vals = sorted(_effective_views(r) for r in scoped)
+    median_views = vals[len(vals) // 2]
+    p75_views = vals[min(len(vals) - 1, int(len(vals) * 0.75))]
+    dead_threshold = max(300, median_views) if median_views > 0 else 300
+
+    topic_records: Dict[str, List[Dict[str, Any]]] = {}
+    for r in scoped:
+        topic = (r.get("experiment") or {}).get("topic") or r.get("angle") or classify_clip_angle(r.get("title", ""))
+        topic_records.setdefault(topic, []).append(r)
+
+    penalized_topics: List[str] = []
+    boosted_topics: List[str] = []
+    for topic, t_recs in topic_records.items():
+        if len(t_recs) >= 3:
+            low_count = sum(
+                1 for x in t_recs
+                if _effective_views(x) < dead_threshold
+                or (x.get("avg_view_percentage") is not None and float(x["avg_view_percentage"]) < 20.0)
+            )
+            if low_count >= 3:
+                penalized_topics.append(topic)
+        avg_t = sum(_effective_views(x) for x in t_recs) / len(t_recs)
+        max_t = max(_effective_views(x) for x in t_recs)
+        if (avg_t >= p75_views and p75_views > 0) or max_t >= 1000:
+            if topic not in penalized_topics:
+                boosted_topics.append(topic)
+
+    def _agg_ab(key_fn) -> Dict[str, Dict[str, Any]]:
+        buckets: Dict[str, List[int]] = {}
+        for r in scoped:
+            k = key_fn(r)
+            buckets.setdefault(k, []).append(_effective_views(r))
+        return {
+            k: {
+                "clips": len(v),
+                "avg_views": round(sum(v) / len(v), 1),
+                "max_views": max(v),
+                "breakout_1k": sum(1 for x in v if x >= 1000),
+            }
+            for k, v in sorted(buckets.items(), key=lambda kv: sum(kv[1]) / len(kv[1]), reverse=True)
+        }
+
+    by_duration = _agg_ab(lambda r: _duration_bucket((r.get("experiment") or {}).get("duration_sec")))
+    by_upload_channel = _agg_ab(lambda r: (r.get("experiment") or {}).get("upload_channel") or ("playwright" if r.get("tiktok_views") is not None else "youtube_api"))
+    by_hook_style = _agg_ab(lambda r: _title_hook_style(r.get("title") or ""))
+
+    return {
+        "ok": True,
+        "total_clips": len(scoped),
+        "median_views": median_views,
+        "p75_views": p75_views,
+        "penalized_topics": penalized_topics,
+        "boosted_topics": boosted_topics,
+        "by_duration": by_duration,
+        "by_upload_channel": by_upload_channel,
+        "by_hook_style": by_hook_style,
+    }
+
+
 def generate_weekly_scorecard(days: int = 7, update_playbook: bool = True) -> Dict[str, Any]:
     """
     Genera un scorecard A/B de los últimos `days` días con Top 3, Bottom 3,
-    rendimiento por formato (`source_type`), por tema (`topic`/`angle`) y por franja horaria.
-    Opcionalmente actualiza `data/viral_playbook.json`.
+    rendimiento por formato (`source_type`), por tema (`topic`/`angle`), por franja horaria
+    y diagnóstico A/B (duración, canal de subida, estilo de gancho y estado de retención).
     """
     records = _load_records()
     cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))
@@ -887,6 +1170,7 @@ def generate_weekly_scorecard(days: int = 7, update_playbook: bool = True) -> Di
             "total_views": _effective_views(r),
             "topic": (r.get("experiment") or {}).get("topic") or r.get("angle") or classify_clip_angle(r.get("title", "")),
             "source_type": (r.get("experiment") or {}).get("source_type") or ("native_short" if r.get("is_short") else "16:9_multibeat"),
+            "duration_sec": (r.get("experiment") or {}).get("duration_sec"),
         }
         for r in ranked[:3]
     ]
@@ -914,6 +1198,15 @@ def generate_weekly_scorecard(days: int = 7, update_playbook: bool = True) -> Di
     by_topic = _agg_bucket(lambda r: (r.get("experiment") or {}).get("topic") or r.get("angle") or classify_clip_angle(r.get("title", "")))
     by_source = _agg_bucket(lambda r: (r.get("experiment") or {}).get("source_type") or ("native_short" if r.get("is_short") else "16:9_multibeat"))
     by_slot = _agg_bucket(lambda r: ((r.get("experiment") or {}).get("publish_slot") or (r.get("published_at") or "")[11:13] or "??")[:2] + ":00")
+    ab_diag = compute_topic_and_experiment_diagnostics(days=max(days, 30))
+
+    yt_analytics_status = None
+    try:
+        from .learning_engine import load_viral_playbook
+        pb = load_viral_playbook()
+        yt_analytics_status = (pb.get("channel_diagnosis") or {}).get("yt_analytics_status")
+    except Exception:
+        pass
 
     scorecard = {
         "ok": True,
@@ -926,6 +1219,8 @@ def generate_weekly_scorecard(days: int = 7, update_playbook: bool = True) -> Di
         "by_topic": by_topic,
         "by_source": by_source,
         "by_slot": by_slot,
+        "ab_diagnostics": ab_diag,
+        "yt_analytics_status": yt_analytics_status,
     }
 
     if update_playbook:
@@ -940,6 +1235,10 @@ def generate_weekly_scorecard(days: int = 7, update_playbook: bool = True) -> Di
                 "best_topic": next(iter(by_topic.keys()), None),
                 "best_source_type": next(iter(by_source.keys()), None),
                 "best_hour_slot": next(iter(by_slot.keys()), None),
+                "penalized_topics": ab_diag.get("penalized_topics", []),
+                "boosted_topics": ab_diag.get("boosted_topics", []),
+                "median_views": ab_diag.get("median_views", 0),
+                "p75_views": ab_diag.get("p75_views", 0),
             }
             save_viral_playbook(pb)
         except Exception as e:
@@ -949,7 +1248,7 @@ def generate_weekly_scorecard(days: int = 7, update_playbook: bool = True) -> Di
 
 
 def format_weekly_scorecard_telegram(scorecard: Dict[str, Any]) -> str:
-    """Formatea el scorecard semanal en texto compacto (sin multimedia) para Telegram."""
+    """Formatea el scorecard semanal con tabla A/B accionable para Telegram."""
     if not scorecard.get("ok"):
         return f"📊 *Scorecard Tracking ({scorecard.get('days', 7)}d)*\nSin clips con métricas registradas todavía."
 
@@ -978,6 +1277,29 @@ def format_weekly_scorecard_telegram(scorecard: Dict[str, Any]) -> str:
     if scorecard.get("by_slot"):
         best_h, sh = next(iter(scorecard["by_slot"].items()))
         lines.append(f"⏰ *Mejor franja:* `{best_h}` (media {sh['avg_views']} vistas)")
+
+    ab = scorecard.get("ab_diagnostics") or {}
+    if ab.get("ok"):
+        lines.append("")
+        lines.append(f"🧪 *Diagnóstico A/B (30d — Mediana: {ab.get('median_views', 0)} | P75: {ab.get('p75_views', 0)}):*")
+        if ab.get("by_duration"):
+            dur_str = " | ".join(f"`{k}`:{v['avg_views']}({v['clips']})" for k, v in list(ab["by_duration"].items())[:4])
+            lines.append(f"• ⏱️ Duración: {dur_str}")
+        if ab.get("by_hook_style"):
+            hook_str = " | ".join(f"`{k}`:{v['avg_views']}({v['clips']})" for k, v in list(ab["by_hook_style"].items())[:3])
+            lines.append(f"• 🪝 Gancho: {hook_str}")
+        if ab.get("by_upload_channel"):
+            ch_str = " | ".join(f"`{k}`:{v['avg_views']}({v['clips']})" for k, v in list(ab["by_upload_channel"].items())[:3])
+            lines.append(f"• 📤 Canal subida: {ch_str}")
+        if ab.get("penalized_topics"):
+            lines.append(f"• 🚫 Temas penalizados: `{', '.join(ab['penalized_topics'])}`")
+        if ab.get("boosted_topics"):
+            lines.append(f"• 🚀 Temas ganadores (>=P75): `{', '.join(ab['boosted_topics'])}`")
+
+    yta = scorecard.get("yt_analytics_status") or {}
+    if yta and not yta.get("ok"):
+        lines.append("")
+        lines.append(f"⚠️ _YT Analytics:_ `{yta.get('status')}` — {yta.get('reason', '')[:90]}")
 
     return "\n".join(lines)
 

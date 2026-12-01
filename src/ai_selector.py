@@ -215,9 +215,25 @@ def select_best_candidate_ai(
     last_pub_angle = recent_published_angles[-1] if recent_published_angles else None
     recent_window_4 = recent_published_angles[-4:] if len(recent_published_angles) >= 4 else recent_published_angles
 
-    # Ordenar pre-pool priorizando ritmo dinámico, velocidad real y ángulo ganador actual del canal
+    # Bucle cerrado real desde performance_records.json / ab_tracking_summary:
+    # - Matar temas muertos (>=3 clips bajo mediana / <300 vistas o <20% retención)
+    # - Replicar temas ganadores (>= percentil 75 del canal)
+    _ab_summary = _heur.get("ab_tracking_summary") or {}
+    _penalized_topics = set(_ab_summary.get("penalized_topics") or [])
+    _boosted_topics = set(_ab_summary.get("boosted_topics") or [])
+    if not _penalized_topics and not _boosted_topics:
+        try:
+            from .performance_tracker import compute_topic_and_experiment_diagnostics
+            _live_diag = compute_topic_and_experiment_diagnostics(days=30)
+            if _live_diag.get("ok"):
+                _penalized_topics = set(_live_diag.get("penalized_topics") or [])
+                _boosted_topics = set(_live_diag.get("boosted_topics") or [])
+        except Exception as _diag_err:
+            print(f"[AI Selector] Aviso leyendo diagnóstico A/B: {_diag_err}")
+
+    # Ordenar pre-pool priorizando ritmo dinámico, velocidad real, ángulo ganador y guías evergreen
     def _pre_rank(item: Dict[str, Any]) -> float:
-        """Ranking simplificado: tipo contenido + velocidad viral + anti-repetición."""
+        """Ranking simplificado: tipo contenido + velocidad viral + bucle cerrado real + anti-repetición."""
         # 1. Base: score bruto + ajuste editorial (tips vs basura)
         s = float(item.get("score") or 0) + _visual_appeal_adjustment(item)
 
@@ -234,8 +250,21 @@ def select_best_candidate_ai(
         if item.get("is_liked") or item.get("is_user_liked"):
             s += 18.0
 
-        # 4. Anti-monocultura: no repetir ángulo consecutivo ni saturar categoría
+        # 4. Bucle cerrado real (penalizar temas muertos, impulsar ganadores >=P75)
         cand_angle = classify_clip_angle(item.get("title") or "", item.get("uploader") or item.get("source_name") or "")
+        if cand_angle in _penalized_topics:
+            s -= 35.0
+        elif cand_angle in _boosted_topics:
+            s += 22.0
+
+        # 4b. Enfoque Evergreen Post-Estreno (búsqueda activa de guías vs comparativas/noticias pasadas)
+        tl = (item.get("title") or "").lower()
+        if any(k in tl for k in ("how to", "where to", "cómo conseguir", "como conseguir", "dónde está", "donde esta", "location", "ubicación", "ubicacion", "free ", "gratis", "money method", "secret weapon", "arma oculta", "bunker", "búnker")):
+            s += 14.0
+        if any(k in tl for k in ("ps5 vs", "30 fps", "60 fps", "comparativa gráfica", "comparativa grafica", "primer trailer", "fecha de salida", "release date")):
+            s -= 30.0
+
+        # 5. Anti-monocultura: no repetir ángulo consecutivo ni saturar categoría
         if last_pub_angle and cand_angle == last_pub_angle:
             s -= 25.0
         if recent_window_4.count(cand_angle) >= 2:

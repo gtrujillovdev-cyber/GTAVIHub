@@ -531,32 +531,69 @@ def sync_tiktok_insights_to_playbook(username: str = "gtavihubextra", force: boo
     # Sincronizar vistas/likes reales de TikTok hacia performance_records.json
     try:
         from difflib import SequenceMatcher
+        from .config import PROCESSED_FILE
         from .performance_tracker import _load_records, _save_records
         records = _load_records()
+        # Mapa auxiliar yt_id -> youtube_title desde processed.json para rescatar títulos antiguos en inglés
+        proc_yt_titles = {}
+        if PROCESSED_FILE.exists():
+            try:
+                pdata = json.loads(PROCESSED_FILE.read_text(encoding="utf-8"))
+                if isinstance(pdata, list):
+                    for pe in pdata:
+                        yid = pe.get("uploaded_youtube_id")
+                        yt_t = pe.get("youtube_title")
+                        if yid and yt_t:
+                            proc_yt_titles[yid] = yt_t
+            except Exception as pe_err:
+                print(f"[Learning Engine] Aviso leyendo processed.json: {pe_err}")
+
         updated_perf = 0
         for v in scored:
+            tv_id = str(v.get("id") or "")
             v_norm = re.sub(r"[^a-z0-9áéíóúñ ]", "", (v.get("title") or "").lower()).strip()
-            if not v_norm:
-                continue
             best_rec = None
             best_sim = 0.0
             for rec in records:
-                r_norm = re.sub(r"[^a-z0-9áéíóúñ ]", "", (rec.get("title") or "").lower()).strip()
-                if not r_norm:
-                    continue
-                sim = SequenceMatcher(None, v_norm[:45], r_norm[:45]).ratio()
-                if sim > best_sim:
-                    best_sim = sim
+                if tv_id and rec.get("tiktok_video_id") == tv_id:
                     best_rec = rec
-            if best_rec is not None and best_sim >= 0.62:
+                    best_sim = 1.0
+                    break
+                cand_titles = [
+                    rec.get("title") or "",
+                    rec.get("original_title") or "",
+                    proc_yt_titles.get(rec.get("youtube_video_id") or "", ""),
+                ]
+                for ct in cand_titles:
+                    r_norm = re.sub(r"[^a-z0-9áéíóúñ ]", "", ct.lower()).strip()
+                    if not r_norm or not v_norm:
+                        continue
+                    sim = SequenceMatcher(None, v_norm[:50], r_norm[:50]).ratio()
+                    if sim > best_sim:
+                        best_sim = sim
+                        best_rec = rec
+            if best_rec is not None and best_sim >= 0.56:
                 best_rec["tiktok_views"] = v["views"]
                 best_rec["tiktok_likes"] = v["likes"]
+                if v.get("comments") is not None:
+                    best_rec["tiktok_comments"] = v["comments"]
+                if v.get("saves") is not None:
+                    best_rec["tiktok_saves"] = v["saves"]
+                if tv_id:
+                    best_rec["tiktok_video_id"] = tv_id
+                if v.get("url"):
+                    best_rec["tiktok_url"] = v["url"]
+                exp = best_rec.setdefault("experiment", {})
+                if v.get("duration_sec") is not None and exp.get("duration_sec") is None:
+                    exp["duration_sec"] = v["duration_sec"]
+                if not exp.get("upload_channel"):
+                    exp["upload_channel"] = "playwright"
                 best_rec["tiktok_synced_at"] = datetime.now().isoformat()
                 updated_perf += 1
         if updated_perf > 0:
             _save_records(records)
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[Learning Engine] Error sincronizando métricas TikTok -> performance_records.json: {e}")
 
     return {"ok": True, "snapshot": diag["tiktok_snapshot"], "priority_keywords": heur["priority_keywords"]}
 

@@ -217,6 +217,23 @@ def main() -> int:
             )
         if ok_tg:
             _save_x_long_sent(vid)
+            try:
+                from src.performance_tracker import record_published_video
+                record_published_video(
+                    video_id=f"xlong_{vid}",
+                    title=title_es,
+                    original_title=title_en,
+                    youtube_url="",
+                    x_url="https://x.com/gtavihubextra",
+                    is_short=False,
+                    target_channel="extra",
+                    source_type="x_long_16_9",
+                    preset="X_16_9",
+                    has_frame0_cover=False,
+                    upload_channel="manual_x_telegram",
+                )
+            except Exception as exc:
+                print(f"[X Long Guide] Aviso registrando en performance_records: {exc}")
             if not (args.publish or args.dry_run):
                 out_mp4.unlink(missing_ok=True)
 
@@ -231,6 +248,23 @@ def main() -> int:
         )
         print(f"[X Long Guide] Resultado X: {res_url}")
         if res_url and not args.dry_run:
+            try:
+                from src.performance_tracker import record_published_video
+                record_published_video(
+                    video_id=f"xlong_{vid}",
+                    title=title_es,
+                    original_title=title_en,
+                    youtube_url="",
+                    x_url=res_url if str(res_url).startswith("http") else None,
+                    is_short=False,
+                    target_channel="extra",
+                    source_type="x_long_16_9",
+                    preset="X_16_9",
+                    has_frame0_cover=False,
+                    upload_channel="playwright_x",
+                )
+            except Exception as exc:
+                print(f"[X Long Guide] Aviso registrando en performance_records: {exc}")
             out_mp4.unlink(missing_ok=True)
 
     return 0

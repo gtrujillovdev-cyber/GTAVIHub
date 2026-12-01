@@ -81,7 +81,7 @@
       "type": "breakdowns",
       "lang": "en",
       "filter_keywords": false,
-      "enabled": false,
+      "enabled": true,
       "description": "Shorts de análisis técnicos y secretos de GTA Series"
     },
     {
@@ -780,7 +780,7 @@
       "type": "guides",
       "lang": "es",
       "filter_keywords": true,
-      "enabled": true,
+      "enabled": false,
       "description": "Guías de misiones y secretos de Guías Paso a Paso"
     },
     {
@@ -789,7 +789,7 @@
       "type": "gameplay_guides",
       "lang": "en",
       "filter_keywords": true,
-      "enabled": true,
+      "enabled": false,
       "description": "Shorts de PowerPyx (DESACTIVADO: el canal no dispone de pestaña /shorts activa)"
     },
     {
@@ -836,6 +836,48 @@
       "filter_keywords": true,
       "enabled": false,
       "description": "Clips virales y momentos destacados en GamingBible"
+    },
+    {
+      "name": "Maka91Productions (Guías)",
+      "url": "https://www.youtube.com/channel/UCZojkqUeuaZyAQc8KaBNrJw/videos",
+      "lang": "en",
+      "enabled": true,
+      "priority": "high"
+    },
+    {
+      "name": "Maka91Productions (Shorts)",
+      "url": "https://www.youtube.com/channel/UCZojkqUeuaZyAQc8KaBNrJw/shorts",
+      "lang": "en",
+      "enabled": true,
+      "priority": "high"
+    },
+    {
+      "name": "Millzaa (Guías)",
+      "url": "https://www.youtube.com/channel/UC_dsjLrQY-L8rHxRS-wtpGA/videos",
+      "lang": "en",
+      "enabled": true,
+      "priority": "high"
+    },
+    {
+      "name": "KhrazeGaming (Guías)",
+      "url": "https://www.youtube.com/channel/UCFXUSG_393wZJaRTErU6Pjw/videos",
+      "lang": "en",
+      "enabled": true,
+      "priority": "high"
+    },
+    {
+      "name": "Hakiii (Guías)",
+      "url": "https://www.youtube.com/channel/UCEKzBrS8x_Ixh1UERc0xkgA/videos",
+      "lang": "en",
+      "enabled": true,
+      "priority": "high"
+    },
+    {
+      "name": "LunarGaming (Guías)",
+      "url": "https://www.youtube.com/channel/UCmF3ZcCBFUD-mcwg-r3SMyA/videos",
+      "lang": "en",
+      "enabled": true,
+      "priority": "medium"
     }
   ],
   "search_queries": [

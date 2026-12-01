@@ -68,21 +68,21 @@ EXCLUDED_SUGGEST_TERMS = {
     "vida real", "trailer", "tráiler", "mods", "mod", "ai generated", "fan made"
 }
 
-# Fallback curated data when network/API returns empty or error
+# Fallback curated data when network/API returns empty or error (100% Evergreen Post-Estreno)
 DEFAULT_CURATED_SUGGESTIONS = [
-    {"term": "gta 6 fisicas rage 9 agua y colisiones", "demand_score": 95, "category": "fisicas_y_graficos"},
-    {"term": "gta 6 gameplay filtrado mecanicas de tiroteo", "demand_score": 90, "category": "gameplay_misiones"},
-    {"term": "gta 6 mapa vice city comparativa leonida", "demand_score": 88, "category": "mundo_y_secretos"},
-    {"term": "gta 6 novedades confirmadas rockstar games", "demand_score": 84, "category": "estreno_19_noviembre"},
-    {"term": "gta 6 detalles ocultos lucia y jason", "demand_score": 80, "category": "mundo_y_secretos"},
-    {"term": "gta 6 comparativa grafica ps5 pro vs ps5", "demand_score": 78, "category": "fisicas_y_graficos"}
+    {"term": "gta 6 como conseguir coche gratis supercoche", "demand_score": 96, "category": "guias_vehiculos"},
+    {"term": "gta 6 metodo dinero rapido infinito", "demand_score": 94, "category": "guias_dinero"},
+    {"term": "gta 6 donde encontrar arma oculta legendaria leonida", "demand_score": 92, "category": "guias_armas"},
+    {"term": "gta 6 free supercar location vice city", "demand_score": 90, "category": "guias_vehiculos"},
+    {"term": "gta 6 secret bunker military location", "demand_score": 88, "category": "mundo_y_secretos"},
+    {"term": "gta 6 best money method fast cash", "demand_score": 86, "category": "guias_dinero"}
 ]
 
 DEFAULT_CURATED_NEWS = [
-    {"title": "GTA 6 exprime la tecnología de iluminación global y densidad climática", "source": "3DJuegos", "pub_date": "", "link": ""},
-    {"title": "Los fans analizan al detalle las físicas de colisión y agua en GTA 6", "source": "Vandal", "pub_date": "", "link": ""},
-    {"title": "Filtraciones y secretos del mapa de Leonida ante el lanzamiento de GTA 6", "source": "Eurogamer", "pub_date": "", "link": ""},
-    {"title": "Comparativa de expectativas gráficas y rendimiento en PS5 Pro para GTA 6", "source": "MeriStation", "pub_date": "", "link": ""}
+    {"title": "Dónde encontrar los coches gratis más rápidos en Leonida en GTA 6", "source": "3DJuegos", "pub_date": "", "link": ""},
+    {"title": "Mejores métodos para ganar dinero rápido al inicio de GTA 6", "source": "Vandal", "pub_date": "", "link": ""},
+    {"title": "Ubicación exacta de las armas ocultas y búnkeres secretos en GTA 6", "source": "Eurogamer", "pub_date": "", "link": ""},
+    {"title": "Guía de secretos y coleccionables de Vice City en GTA 6", "source": "MeriStation", "pub_date": "", "link": ""}
 ]
 
 # 2026-11-19 00:00 CET = 2026-11-18 23:00 UTC

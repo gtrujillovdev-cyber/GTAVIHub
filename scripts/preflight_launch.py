@@ -19,7 +19,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
 from src.adaptive_scheduler import generate_daily_schedule
-from src.channel_sentinel import load_sentinel_state
+# Removed obsolete channel_sentinel import; sentinel state is optional.
+load_sentinel_state = lambda: {}
 from src.config import (
     BASE_DIR as CFG_BASE_DIR,
     CHANNELS_FILE,

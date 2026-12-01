@@ -1179,17 +1179,18 @@ def build_multi_beat_guide_package_from_url(
             print(f"[GuideCompiler] Omitido ({video_id}): duración {dur:.1f}s < mínimo {min_src:.0f}s.")
             return None
 
-        max_h = 1080 if dur > 300.0 else 3840
+        max_h = 720 if dur > 900.0 else (1080 if dur > 300.0 else 3840)
+        dl_timeout = 300 if dur > 900.0 else 180
         fmt_sel = (
             f"bestvideo[height<={max_h}][ext=mp4]+bestaudio[ext=m4a]/"
             f"bestvideo[height<={max_h}]+bestaudio/best[height<={max_h}][ext=mp4]/best"
         )
         if max_h < 3840:
-            print(f"[GuideCompiler] Vídeo largo ({dur:.0f}s > 300s): descargando en 1080p para evitar timeout 4K.")
+            print(f"[GuideCompiler] Vídeo largo ({dur:.0f}s > 300s): descargando en {max_h}p (timeout={dl_timeout}s) para evitar timeout 4K.")
         dl_res = subprocess.run([
             sys.executable, "-m", "yt_dlp", *get_yt_dlp_cookie_args(), "--impersonate", "chrome", "--no-check-certificates",
             "-f", fmt_sel, "--merge-output-format", "mp4", "-o", str(src_mp4), url
-        ], capture_output=True, text=True, timeout=180)
+        ], capture_output=True, text=True, timeout=dl_timeout)
         if dl_res.returncode != 0 or not src_mp4.exists():
             notify_yt_dlp_cookie_alert(dl_res.stderr or "")
             print(f"[GuideCompiler] Reintentando descarga con fallback tv_embedded/android_vr ({video_id}, rc={dl_res.returncode})...")
@@ -1197,7 +1198,7 @@ def build_multi_beat_guide_package_from_url(
             dl_res = subprocess.run([
                 sys.executable, "-m", "yt_dlp", *get_yt_dlp_fallback_args(), "--force-ipv4", "--no-check-certificates",
                 "-f", fmt_sel, "--merge-output-format", "mp4", "-o", str(src_mp4), url
-            ], capture_output=True, text=True, timeout=180)
+            ], capture_output=True, text=True, timeout=dl_timeout)
         if dl_res.returncode != 0 or not src_mp4.exists():
             err_tail = (dl_res.stderr or "").strip().splitlines()[-1:] or ["unknown"]
             print(f"[GuideCompiler] Falló descarga origen ({video_id}, rc={dl_res.returncode}): {err_tail[0]}")

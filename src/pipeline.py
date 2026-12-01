@@ -1087,7 +1087,11 @@ def process_single_video(
                 "allowed_platforms": allowed_platforms,
                 "has_voiceover": (dub_audio_path is not None and dub_audio_path.exists()) or (mode in ["dub", "voice"]),
                 "is_transformed_visual": is_split_comparison,
-                "mode": mode
+                "mode": mode,
+                "source_type": "16:9_multibeat" if multi_beat_active else "native_short",
+                "preset": target_preset,
+                "has_frame0_cover": bool(is_caspahz_guide),
+                "duration_sec": round(float(clip_dur_sec), 1) if clip_dur_sec else None,
             },
             is_short=is_short,
             mode=mode,
@@ -1226,19 +1230,26 @@ def process_single_video(
     if not dry_run and (auto_upload or publish_all or full_info.get("uploaded_youtube_url")):
         try:
             from .performance_tracker import record_published_video
+            tt_url = (multiplatform_results or {}).get("tiktok") if isinstance(multiplatform_results, dict) else None
+            x_url = (multiplatform_results or {}).get("x") if isinstance(multiplatform_results, dict) else None
             record_published_video(
                 video_id=video_id,
-                title=original_title,
+                title=metadata.get("title") or original_title,
+                original_title=original_title,
                 youtube_url=full_info.get("uploaded_youtube_url", ""),
-                tiktok_url=(multiplatform_results or {}).get("tiktok") if isinstance(multiplatform_results, dict) else None,
+                tiktok_url=tt_url if (tt_url and str(tt_url).startswith("http")) else None,
+                x_url=x_url if (x_url and str(x_url).startswith("http")) else None,
                 base_score=0,
                 velocity_vpd=0.0,
                 days_old=0,
                 is_short=is_short,
+                target_channel="extra",
                 source_type="16:9_multibeat" if multi_beat_active else "native_short",
                 preset=target_preset,
                 has_frame0_cover=bool(is_caspahz_guide),
+                duration_sec=round(float(clip_dur_sec), 1) if clip_dur_sec else None,
                 topic=metadata.get("archetype") or None,
+                upload_channel="playwright" if tt_url else "youtube_api",
             )
         except Exception as e:
             print(f"[Pipeline] Info performance_tracker: {e}")

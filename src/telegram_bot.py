@@ -1612,7 +1612,15 @@ def start_telegram_bot_daemon():
                     )
 
                 elif cmd in ["/stats", "/analytics", "/metricas", "📈"] or text in ["📈 Métricas YouTube", "📈 Métricas Multiplataforma", "📈 Métricas"]:
-                    send_telegram_alert(get_multiplatform_analytics_report(), reply_markup=get_persistent_menu_keyboard())
+                    report_txt = get_multiplatform_analytics_report()
+                    try:
+                        from .performance_tracker import generate_weekly_scorecard, format_weekly_scorecard_telegram
+                        sc = generate_weekly_scorecard(days=7, update_playbook=False)
+                        if sc.get("ok"):
+                            report_txt += "\n\n" + format_weekly_scorecard_telegram(sc)
+                    except Exception as _sc_err:
+                        report_txt += f"\n\n⚠️ _Error generando diagnóstico A/B:_ `{_sc_err}`"
+                    send_telegram_alert(report_txt, reply_markup=get_persistent_menu_keyboard())
 
                 elif cmd in ["/channels", "/canales", "⚙️"] or text == "⚙️ Canales":
                     send_telegram_alert(

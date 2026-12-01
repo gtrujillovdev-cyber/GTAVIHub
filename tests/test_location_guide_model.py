@@ -14,8 +14,8 @@ class TestLocationGuideModel(unittest.TestCase):
         names = {c.get("name"): c.get("enabled") for c in data.get("channels", [])}
         self.assertTrue(names.get("Caspahz (Shorts)"))
         self.assertTrue(names.get("Caspahz (Guías)"))
-        self.assertTrue(names.get("PowerPyx (Shorts)"))
-        self.assertTrue(names.get("Guías Paso a Paso (Shorts)"))
+        self.assertTrue(names.get("PowerPyx"))
+        self.assertTrue(names.get("Maka91Productions (Shorts)"))
 
         queries = [q.get("query", "") for q in data.get("search_queries", [])]
         self.assertTrue(any("free car location" in q for q in queries))

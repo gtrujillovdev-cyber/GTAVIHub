@@ -75,14 +75,16 @@ def fetch_recent_videos(limit: int = 4) -> List[Dict[str, Any]]:
         # 3. Obtener estadísticas detalladas de cada vídeo
         v_res = youtube.videos().list(
             id=",".join(video_ids),
-            part="snippet,statistics"
+            part="snippet,statistics,contentDetails"
         ).execute()
 
         results = []
         for v in v_res.get("items", []):
             v_snip = v.get("snippet", {})
             v_stats = v.get("statistics", {})
+            v_cd = v.get("contentDetails", {})
             v_id = v.get("id")
+            dur_sec = _parse_iso8601_duration(v_cd.get("duration", ""))
             results.append({
                 "id": v_id,
                 "title": v_snip.get("title", ""),
@@ -90,12 +92,102 @@ def fetch_recent_videos(limit: int = 4) -> List[Dict[str, Any]]:
                 "views": int(v_stats.get("viewCount", 0)),
                 "likes": int(v_stats.get("likeCount", 0)),
                 "comments": int(v_stats.get("commentCount", 0)),
+                "duration_sec": dur_sec,
                 "url": f"https://youtu.be/{v_id}"
             })
         return results
     except Exception as e:
         print(f"[YouTube Analytics] Error consultando vídeos recientes: {e}")
         return []
+
+
+def _parse_iso8601_duration(raw: str) -> Optional[float]:
+    """Convierte duración ISO 8601 (ej. PT19S, PT1M5S) a segundos."""
+    if not raw or not isinstance(raw, str):
+        return None
+    import re
+    m = re.match(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$", raw.strip())
+    if not m:
+        return None
+    h = int(m.group(1) or 0)
+    mins = int(m.group(2) or 0)
+    secs = float(m.group(3) or 0)
+    total = h * 3600 + mins * 60 + secs
+    return round(total, 1) if total > 0 else None
+
+
+def fetch_youtube_analytics_metrics(video_ids: List[str], account: str = "extra") -> Dict[str, Any]:
+    """
+    Consulta YouTube Analytics API v2 para obtener retención media (`averageViewPercentage`),
+    duración media vista (`averageViewDuration`), compartidos y suscriptores ganados.
+    Nunca inventa datos: si falta el scope `yt-analytics.readonly`, lo reporta explícitamente.
+    """
+    if not video_ids:
+        return {"ok": False, "status": "no_video_ids", "reason": "Sin video IDs para consultar", "metrics": {}}
+
+    token_path = BASE_DIR / ("token_extra.json" if account == "extra" and (BASE_DIR / "token_extra.json").exists() else "token.json")
+    if not token_path.exists():
+        return {"ok": False, "status": "missing_token", "reason": f"No existe {token_path.name}", "metrics": {}}
+
+    try:
+        token_data = json.loads(token_path.read_text(encoding="utf-8"))
+        scopes = token_data.get("scopes") or []
+    except Exception as e:
+        return {"ok": False, "status": "invalid_token", "reason": f"Error leyendo {token_path.name}: {e}", "metrics": {}}
+
+    required_scope = "https://www.googleapis.com/auth/yt-analytics.readonly"
+    if required_scope not in scopes:
+        return {
+            "ok": False,
+            "status": "missing_scope_yt_analytics",
+            "reason": f"Falta scope yt-analytics.readonly en {token_path.name} (re-autorizar con scripts/auth_youtube.py)",
+            "metrics": {},
+        }
+
+    try:
+        from datetime import timedelta
+        from google.oauth2.credentials import Credentials
+        from google.auth.transport.requests import Request
+        from googleapiclient.discovery import build
+
+        creds = Credentials.from_authorized_user_file(str(token_path), scopes)
+        if creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+
+        yta = build("youtubeAnalytics", "v2", credentials=creds)
+        end_dt = datetime.utcnow().date()
+        start_dt = end_dt - timedelta(days=30)
+        clean_ids = [v for v in video_ids if v][:50]
+
+        resp = yta.reports().query(
+            ids="channel==MINE",
+            startDate=start_dt.isoformat(),
+            endDate=end_dt.isoformat(),
+            metrics="views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained",
+            dimensions="video",
+            filters=f"video=={','.join(clean_ids)}",
+        ).execute()
+
+        col_names = [h.get("name") for h in resp.get("columnHeaders", [])]
+        metrics_by_vid: Dict[str, Dict[str, Any]] = {}
+        for row in resp.get("rows", []):
+            row_map = dict(zip(col_names, row))
+            vid = row_map.get("video")
+            if not vid:
+                continue
+            metrics_by_vid[vid] = {
+                "views": int(row_map.get("views") or 0),
+                "estimated_minutes_watched": float(row_map.get("estimatedMinutesWatched") or 0.0),
+                "avg_view_duration_sec": float(row_map.get("averageViewDuration") or 0.0),
+                "avg_view_percentage": float(row_map.get("averageViewPercentage") or 0.0),
+                "shares": int(row_map.get("shares") or 0),
+                "subscribers_gained": int(row_map.get("subscribersGained") or 0),
+                "stayed_to_watch_pct": None,
+                "swiped_away_pct": None,
+            }
+        return {"ok": True, "status": "ok", "reason": "", "metrics": metrics_by_vid}
+    except Exception as e:
+        return {"ok": False, "status": "api_error", "reason": str(e), "metrics": {}}
 
 def fetch_tiktok_overview(username: str = "gtavihubextra") -> Optional[Dict[str, Any]]:
     """Obtiene métricas públicas del perfil de TikTok (vistas de clips, likes y seguidores) mediante yt-dlp y scraper."""
@@ -135,13 +227,21 @@ def fetch_tiktok_overview(username: str = "gtavihubextra") -> Optional[Dict[str,
                         v = json.loads(line)
                         v_views = int(v.get("view_count") or 0)
                         v_likes = int(v.get("like_count") or 0)
+                        v_comments = int(v.get("comment_count") or 0) if v.get("comment_count") is not None else None
+                        v_saves = int(v.get("repost_count") or v.get("collect_count") or 0) if (v.get("repost_count") is not None or v.get("collect_count") is not None) else None
+                        v_dur = float(v.get("duration") or 0) or None
+                        v_id = v.get("id")
                         total_views += v_views
                         total_likes += v_likes
                         recent_videos.append({
-                            "id": v.get("id"),
+                            "id": v_id,
+                            "url": v.get("webpage_url") or (f"https://www.tiktok.com/@{username}/video/{v_id}" if v_id else None),
                             "title": v.get("title") or "TikTok Clip",
                             "views": v_views,
-                            "likes": v_likes
+                            "likes": v_likes,
+                            "comments": v_comments,
+                            "saves": v_saves,
+                            "duration_sec": round(v_dur, 1) if v_dur else None,
                         })
                     except Exception:
                         pass
@@ -411,6 +511,13 @@ def get_youtube_analytics_report() -> str:
                 f"\n*{idx}.* [{short_title}]({vid['url']})\n"
                 f"   • Vistas: `{vid['views']:,}` | Likes: `{vid['likes']:,}` | Comentarios: `{vid['comments']}`\n"
             )
+        yta_res = fetch_youtube_analytics_metrics([v["id"] for v in recent if v.get("id")])
+        if yta_res.get("ok") and yta_res.get("metrics"):
+            rems = [m.get("avg_view_percentage") for m in yta_res["metrics"].values() if m.get("avg_view_percentage") is not None]
+            if rems:
+                report += f"\n🎯 *Retención Media (YT Analytics):* `{sum(rems)/len(rems):.1f}%`\n"
+        elif yta_res.get("status") == "missing_scope_yt_analytics":
+            report += "\n⚠️ _Retención / stayed\\_to\\_watch: falta scope `yt-analytics.readonly` en `token_extra.json` (re-autorizar `scripts/auth_youtube.py`)._\n"
     else:
         report += "\n_No hay subidas recientes registradas en el canal o canal nuevo._\n"
 

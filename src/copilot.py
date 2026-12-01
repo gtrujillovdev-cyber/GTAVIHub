@@ -308,22 +308,28 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
     })
 
     # Conexión con PerformanceTracker para monitorización y bucle cerrado
-    if yt_url:
+    if yt_url or (isinstance(multiplatform_results, dict) and any(v and str(v).startswith("http") for v in multiplatform_results.values())):
         try:
             from .performance_tracker import record_published_video
             tt_url = (multiplatform_results or {}).get("tiktok") if isinstance(multiplatform_results, dict) else None
+            x_url = (multiplatform_results or {}).get("x") if isinstance(multiplatform_results, dict) else None
+            pub_title = (metadata or {}).get("title") or data.get("original_title", "GTA 6 Video")
             record_published_video(
                 video_id=video_id,
-                title=data.get("original_title", "GTA 6 Video"),
-                youtube_url=yt_url,
+                title=pub_title,
+                original_title=data.get("original_title"),
+                youtube_url=yt_url or "",
                 tiktok_url=tt_url if (tt_url and str(tt_url).startswith("http")) else None,
+                x_url=x_url if (x_url and str(x_url).startswith("http")) else None,
                 base_score=0,
                 target_channel="extra",
                 is_short=bool(data.get("is_short", True)),
-                source_type=data.get("source_type") or ("native_short" if data.get("is_short") else "16:9_multibeat"),
-                preset=data.get("preset") or "D_89%",
-                has_frame0_cover=bool(data.get("has_frame0_cover", True)),
+                source_type=data.get("source_type") or (metadata or {}).get("source_type") or ("native_short" if data.get("is_short") else "16:9_multibeat"),
+                preset=data.get("preset") or (metadata or {}).get("preset") or "D_89%",
+                has_frame0_cover=bool(data.get("has_frame0_cover", (metadata or {}).get("has_frame0_cover", True))),
+                duration_sec=data.get("duration_sec") or (metadata or {}).get("duration_sec"),
                 topic=(metadata or {}).get("archetype") or None,
+                upload_channel="playwright" if tt_url else "youtube_api",
             )
         except Exception as e:
             print(f"[Co-Pilot] Aviso registrando telemetría: {e}")

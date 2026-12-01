@@ -396,6 +396,21 @@ def scan_viral_radar(
         if is_gameplay_enabled():
             queries = list(GAMEPLAY_VIRAL_QUERIES) + queries
 
+        # Inyectar queries de replicación de ganadores reales desde viral_playbook.json (bucle cerrado)
+        try:
+            from .learning_engine import load_viral_playbook
+            pb = load_viral_playbook()
+            heur = pb.get("active_heuristics") or {}
+            win_kws = [str(k).strip() for k in (heur.get("priority_keywords") or []) if len(str(k).strip()) >= 4]
+            winner_queries = []
+            for kw in win_kws[:3]:
+                winner_queries.append(f"ytsearch12:GTA 6 {kw} location guide")
+                winner_queries.append(f"ytsearch12:GTA 6 como conseguir {kw}")
+            if winner_queries:
+                queries = winner_queries + queries
+        except Exception as e:
+            print(f"[ViralDiscovery] Aviso cargando queries ganadoras del playbook: {e}")
+
         try:
             from .x_scout import load_x_taste_profile
             x_prof = load_x_taste_profile()
