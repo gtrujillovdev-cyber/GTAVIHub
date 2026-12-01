@@ -28,7 +28,7 @@ class TestAdaptiveScheduler(unittest.TestCase):
         today = date(2026, 11, 16)
         sched = generate_daily_schedule(target_date=today, force_regenerate=True)
         self.assertEqual(sched["date"], "2026-11-16")
-        self.assertEqual(len(sched["windows"]), 4)
+        self.assertEqual(len(sched["windows"]), len(TARGET_WINDOWS))
 
         # Verificar que cada ventana cae en su rango
         for win, target in zip(sched["windows"], TARGET_WINDOWS):
@@ -69,7 +69,7 @@ class TestAdaptiveScheduler(unittest.TestCase):
         sched = generate_daily_schedule(target_date=launch_day, force_regenerate=True)
         ids = [w["id"] for w in sched["windows"]]
         self.assertEqual(ids[:2], ["midnight_drop", "late_night_wave"])
-        self.assertEqual(len(ids), 6)
+        self.assertEqual(len(ids), len(TARGET_WINDOWS) + 2)
 
         # Simular horario cacheado antiguo de 4 ventanas para el 19-N y verificar backfill automático
         from src.adaptive_scheduler import load_all_schedules, save_all_schedules

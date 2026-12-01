@@ -92,6 +92,15 @@ def fetch_long_guide_context(url: str, video_id: str, work_dir: Path = TEMP_DIR)
         url,
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+    if res.returncode != 0 or not res.stdout.strip():
+        cmd_fb = [
+            sys.executable, "-m", "yt_dlp", *get_yt_dlp_fallback_args(),
+            "--force-ipv4", "--no-check-certificates", "--skip-download",
+            "--write-auto-sub", "--write-sub", "--sub-lang", "en,es",
+            "--sub-format", "vtt", "--dump-single-json",
+            "-o", str(sub_prefix), url,
+        ]
+        res = subprocess.run(cmd_fb, capture_output=True, text=True, timeout=45)
     info = {}
     if res.returncode == 0 and res.stdout.strip():
         try:
@@ -119,22 +128,90 @@ def fetch_long_guide_context(url: str, video_id: str, work_dir: Path = TEMP_DIR)
     }
 
 
+def select_contiguous_chapter_windows(
+    duration: float,
+    chapters: List[Dict[str, Any]],
+    title: str = "",
+    max_single_topic_dur: float = 240.0,
+    max_chapter_window: float = 120.0,
+) -> List[Tuple[float, float, str]]:
+    """
+    Regla P0 de Coherencia Narrativa (FIN a los Frankensteins de 20 minutos):
+    - Prioridad 1 (guía de tema único, 45s-240s): devuelve toda la ventana [0, duration].
+    - Prioridad 2 (vídeo largo >240s con capítulos): devuelve ventanas contiguas de 1 SOLO capítulo
+      [cap_start, min(cap_end, cap_start + 120s)] ordenadas por relevancia de guía.
+    - Si >240s y no hay capítulos: devuelve ventanas contiguas de 120s (nunca mezcla extremos del vídeo).
+    """
+    dur = max(0.0, float(duration or 0.0))
+    if dur <= 0.0:
+        return []
+    if dur <= max_single_topic_dur:
+        return [(0.0, dur, title or "single_topic")]
+
+    skip_kw = ("intro", "outro", "subscribe", "sponsor", "patreon", "merch", "ending", "recap")
+    guide_kw = (
+        "free", "gratis", "location", "ubicación", "ubicacion", "secret", "secreto",
+        "hidden", "oculto", "money", "dinero", "car", "coche", "weapon", "arma",
+        "tank", "tanque", "unlock", "desbloquear", "bunker", "búnker", "glitch", "heist",
+    )
+
+    candidates: List[Tuple[int, float, float, str]] = []
+    for ch in (chapters or []):
+        try:
+            cs = max(0.0, float(ch.get("start_time", 0.0)))
+            ce = min(dur, float(ch.get("end_time", 0.0)))
+        except (TypeError, ValueError):
+            continue
+        ctitle = str(ch.get("title") or "").strip()
+        clow = ctitle.lower()
+        if ce - cs < 20.0:
+            continue
+        if any(sk in clow for sk in skip_kw):
+            continue
+        win_end = min(ce, cs + max_chapter_window)
+        score = sum(2 for kw in guide_kw if kw in clow)
+        if cs >= 5.0:
+            score += 1
+        candidates.append((score, round(cs, 2), round(win_end, 2), ctitle or f"chapter_{cs:.0f}"))
+
+    if candidates:
+        candidates.sort(key=lambda x: (-x[0], x[1]))
+        return [(cs, ce, ct) for _, cs, ce, ct in candidates]
+
+    # Vídeo largo >240s sin capítulos: particionar en ventanas contiguas de max_chapter_window (máx 3)
+    windows: List[Tuple[float, float, str]] = []
+    cur = 0.0
+    idx = 1
+    while cur + 35.0 <= dur and idx <= 3:
+        w_end = min(dur, cur + max_chapter_window)
+        windows.append((round(cur, 2), round(w_end, 2), f"contiguous_block_{idx}"))
+        cur = w_end
+        idx += 1
+    return windows or [(0.0, min(dur, max_chapter_window), "contiguous_block_1")]
+
+
 def extract_visual_storyboard_frames(
     source_video: Path,
     duration: float,
     num_frames: int = 14,
     work_dir: Path = TEMP_DIR,
+    window_start: Optional[float] = None,
+    window_end: Optional[float] = None,
 ) -> List[Tuple[float, Path]]:
     """
-    Extrae `num_frames` fotogramas ligeros (480x270) repartidos a lo largo de `source_video`
+    Extrae `num_frames` fotogramas ligeros (480x270) dentro de [window_start, window_end]
     con su timestamp exacto para que Gemini Vision VEA el vídeo real antes de planificar los cortes.
     """
     if not source_video or not Path(source_video).exists() or duration < 10.0:
         return []
     work_dir.mkdir(parents=True, exist_ok=True)
+    w_start = max(0.0, float(window_start)) if window_start is not None else 0.0
+    w_end = min(duration, float(window_end)) if window_end is not None else duration
+    w_span = max(8.0, w_end - w_start)
+
     frames: List[Tuple[float, Path]] = []
-    start_t = max(1.0, duration * 0.03)
-    end_t = max(start_t + 2.0, duration * 0.96)
+    start_t = round(w_start + max(0.5, w_span * 0.03), 1)
+    end_t = round(max(start_t + 2.0, w_end - max(0.5, w_span * 0.03)), 1)
     step = (end_t - start_t) / max(1, num_frames - 1)
     for i in range(num_frames):
         ts = round(start_t + i * step, 1)
@@ -155,15 +232,18 @@ def extract_visual_storyboard_frames(
         except Exception:
             continue
 
-    # Escaneo ultrarrápido de mapa mediante seeks directos (-ss antes de -i, ~2s total, nunca da timeout en Haswell)
-    if duration > 100.0:
+    # Escaneo ultrarrápido de mapa SOLO dentro de [w_start, w_end] (jamás salta a otro capítulo)
+    if w_span > 25.0:
         try:
-            scan_limit = min(duration - 2.0, 480.0)
-            n_probes = 24
-            probe_step = scan_limit / max(1, n_probes)
+            scan_start = max(1.0, w_start + 1.0)
+            scan_end = min(w_end - 1.5, scan_start + 240.0)
+            n_probes = 18
+            probe_step = max(1.5, (scan_end - scan_start) / max(1, n_probes))
             map_hits: List[Tuple[float, float]] = []
             for idx_f in range(n_probes):
-                ts_hit = round(max(2.0, idx_f * probe_step + 1.5), 1)
+                ts_hit = round(scan_start + idx_f * probe_step, 1)
+                if ts_hit >= scan_end:
+                    break
                 tmp_fp = work_dir / f"_ms_{os.getpid()}_{idx_f:02d}.jpg"
                 try:
                     subprocess.run(
@@ -190,7 +270,7 @@ def extract_visual_storyboard_frames(
             for ratio, ts_hit in map_hits:
                 if added_maps >= 2:
                     break
-                if any(abs(ts_hit - et) < 12.0 for et in existing_ts):
+                if any(abs(ts_hit - et) < 8.0 for et in existing_ts):
                     continue
                 out_map = work_dir / f"_sb_{os.getpid()}_map{added_maps}.jpg"
                 subprocess.run(
@@ -209,7 +289,7 @@ def extract_visual_storyboard_frames(
                     added_maps += 1
             if added_maps > 0:
                 frames.sort(key=lambda x: x[0])
-                print(f"[✓ GuideCompiler] Radar de mapa inyectó {added_maps} fotograma(s) reales de mapa para Gemini Vision.")
+                print(f"[✓ GuideCompiler] Radar de mapa ({w_start:.0f}s-{w_end:.0f}s) inyectó {added_maps} fotograma(s) reales.")
         except Exception:
             pass
 
@@ -224,31 +304,47 @@ def plan_multi_beat_guide(
     source_video: Optional[Path] = None,
     work_dir: Path = TEMP_DIR,
     profile: str = "short",
+    window_start: Optional[float] = None,
+    window_end: Optional[float] = None,
+    chapter_title: str = "",
 ) -> Optional[Dict[str, Any]]:
     """
     Usa Gemini Vision (cuando `source_video` está disponible) para diseñar un storyboard
-    100% alineado visualmente:
-    - `profile="short"` (YouTube Shorts / TikTok): 4 actos, 17-23s totales, mapa máx 2.0-3.0s.
+    100% alineado visualmente dentro de una ÚNICA ventana contigua [window_start, window_end]:
+    - `profile="short"` (YouTube Shorts / TikTok): 4 actos, 14-19s totales, cortes cada 2.5-3.5s, mapa 2.0-2.6s.
     - `profile="x_long"` (X / Twitter): 5-6 actos completos, 45-70s totales en 16:9 nativo.
     """
     if not os.getenv("GEMINI_API_KEY", "").strip():
         return None
 
     is_x_long = (profile or "short").lower() == "x_long"
+    w_start = max(0.0, float(window_start)) if window_start is not None else 0.0
+    w_end = min(float(duration or 0.0), float(window_end)) if window_end is not None else float(duration or 0.0)
+    if w_end <= w_start + 8.0:
+        w_start, w_end = 0.0, float(duration or 0.0)
+
+    scoped_segments = [
+        s for s in (segments or [])
+        if float(s.get("end", 0.0)) >= w_start and float(s.get("start", 0.0)) <= w_end
+    ]
+    if not scoped_segments and segments:
+        scoped_segments = segments
+
     # Compactar transcripción para el prompt (máx ~140 líneas)
     max_lines = 140 if is_x_long else 120
-    step = max(1, len(segments) // max_lines) if segments else 1
-    sampled = segments[::step][:max_lines]
+    step = max(1, len(scoped_segments) // max_lines) if scoped_segments else 1
+    sampled = scoped_segments[::step][:max_lines]
     transcript_txt = "\n".join(f"[{s['start']:.1f}s-{s['end']:.1f}s] {s['text']}" for s in sampled)
-    chapters_txt = "\n".join(
-        f"[{c.get('start_time', 0):.1f}s-{c.get('end_time', 0):.1f}s] {c.get('title', '')}"
-        for c in (chapters or [])[:20]
-    )
+    chapter_scope_label = chapter_title or title
+    chapters_txt = f"[{w_start:.1f}s-{w_end:.1f}s] {chapter_scope_label} (VENTANA ÚNICA CONTIGUA OBLIGATORIA)"
 
     storyboard_frames: List[Tuple[float, Path]] = []
     if source_video and Path(source_video).exists():
         n_frames = 18 if is_x_long else 14
-        storyboard_frames = extract_visual_storyboard_frames(source_video, duration, num_frames=n_frames, work_dir=work_dir)
+        storyboard_frames = extract_visual_storyboard_frames(
+            source_video, duration, num_frames=n_frames, work_dir=work_dir,
+            window_start=w_start, window_end=w_end,
+        )
 
     if is_x_long:
         prompt = f"""Eres editor jefe de mini-guías virales para X (Twitter) de GTA 6.
@@ -272,7 +368,7 @@ CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS:
 6. Acto 6 "bonus_cta" (6.0-9.0s): Consejo práctico extra o aviso importante + CTA natural para guardar el post en marcadores ("Guarda este post en marcadores para cuando juegues.").
 
 REGLAS ESTRICTAS:
-- Cada beat debe tener 0 <= start_sec < end_sec <= {max(10.0, duration - 0.5):.1f}.
+- OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa) siempre que coincidan con la guía real y lo que se narra.
 - PROHIBIDO elegir menús de pausa o tablas de estadísticas en los actos de gameplay (actos 1, 3, 4, 5, 6).
 - Español natural de España, directo, fiel a lo que sale en pantalla, sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
@@ -315,8 +411,8 @@ CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS (el
 4. Acto 4 "claim_payoff" (4.0-5.2s): Elige el timestamp donde recoge/sube/conduce la recompensa, cerrando con CTA corto orientado a GUARDADOS (ej: "Guárdalo antes de que lo parcheen." o "Guárdalo para tu partida.").
 
 REGLAS ESTRICTAS:
-- Cada beat debe tener 0 <= start_sec < end_sec <= {max(8.0, duration - 0.5):.1f}.
-- Acto 2 ("map_location") DEBE durar entre 2.0s y 2.6s (NUNCA más de 3.0s).
+- OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
+- Ritmo de cortes: cada acto entre 2.5s y 4.5s (total 14-19s). Acto 2 ("map_location") DEBE durar entre 2.0s y 2.6s (NUNCA más de 3.0s).
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa) siempre que coincidan con la guía real y lo que se narra.
 - PROHIBIDO elegir tramos con menús de pausa, pantallas de estadísticas/tablas de vehículos, sliders horizontales o pantallas de carga en los actos 1, 3 y 4; esos 3 actos deben ser SIEMPRE gameplay 3D en movimiento.
 - El texto `narration_es` debe ser español natural de España, fiel a lo que sale en pantalla, y sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
@@ -375,36 +471,41 @@ Responde SOLO JSON válido:
         raise VisualComplianceRejectedError(reason)
     beats = data.get("beats") or []
     valid_beats: List[Dict[str, Any]] = []
+    win_cap = max(w_start + 3.0, w_end - 0.2)
     for b in beats:
         act_name = str(b.get("act", "step")).lower()
         is_map = "map" in act_name
-        s = max(0.0, float(b.get("start_sec", 0)))
+        raw_s = float(b.get("start_sec", w_start))
+        # Si Gemini devolvió un timestamp fuera de la ventana contigua, rechazar o clamar estrictamente dentro de [w_start, w_end]
+        if raw_s < w_start - 1.0 or raw_s > win_cap:
+            continue
+        s = max(w_start, min(win_cap - 1.9, raw_s))
         if is_x_long:
             default_len = 4.2 if is_map else 10.0
-            e = min(max(duration - 0.3, s + default_len), float(b.get("end_sec", s + default_len)))
+            e = min(win_cap, float(b.get("end_sec", s + default_len)))
             if is_map:
                 if e - s < 3.0:
-                    e = min(duration, s + 3.8)
+                    e = min(win_cap, s + 3.8)
                 if e - s > 5.5:
                     e = s + 5.0
             else:
                 if e - s < 4.5:
-                    e = min(duration, s + 6.0)
+                    e = min(win_cap, s + 6.0)
                 if e - s > 18.0:
                     e = s + 16.0
         else:
-            default_len = 2.6 if is_map else 5.0
-            e = min(max(duration - 0.3, s + default_len), float(b.get("end_sec", s + default_len)))
+            default_len = 2.5 if is_map else 4.2
+            e = min(win_cap, float(b.get("end_sec", s + default_len)))
             if is_map:
                 if e - s < 2.0:
-                    e = min(duration, s + 2.5)
-                if e - s > 3.2:
-                    e = s + 3.0
+                    e = min(win_cap, s + 2.5)
+                if e - s > 3.0:
+                    e = s + 2.8
             else:
-                if e - s < 3.0:
-                    e = min(duration, s + 4.0)
-                if e - s > 10.0:
-                    e = s + 8.0
+                if e - s < 2.5:
+                    e = min(win_cap, s + 3.5)
+                if e - s > 6.5:
+                    e = s + 5.5
         nar = sanitize_banned_words(str(b.get("narration_es", "")).strip())
         if nar and e > s + 1.8:
             valid_beats.append({
@@ -533,7 +634,7 @@ def sync_beats_with_voiceover(
     if not beats:
         return beats, False
 
-    tts_rate = os.getenv("TTS_RATE", "+14%")
+    tts_rate = os.getenv("TTS_RATE", "+8%")
     tts_pitch = os.getenv("TTS_PITCH", "+2Hz")
     enable_enhancer = os.getenv("ENABLE_VOICE_ENHANCER", "true").lower() in ("true", "1", "yes")
     tmp_parts: List[Path] = []
@@ -555,16 +656,16 @@ def sync_beats_with_voiceover(
             act_name = str(b.get("act") or "").lower()
             is_map_act = "map" in act_name
             if idx == len(beats) - 1:
-                pad_tail = 0.25 if is_x_long else 0.08
+                pad_tail = 0.25 if is_x_long else 0.06
             elif is_map_act:
-                pad_tail = 0.22 if is_x_long else 0.14
+                pad_tail = 0.22 if is_x_long else 0.12
             else:
-                pad_tail = 0.28 if is_x_long else (0.20 if idx == 0 else 0.24)
+                pad_tail = 0.28 if is_x_long else (0.16 if idx == 0 else 0.20)
 
             # Tope para mapa: 2.0-3.2s en Short, 3.0-5.2s en X Long Guide
             atempo_prefix = ""
             if is_map_act:
-                map_cap = 5.2 if is_x_long else 3.2
+                map_cap = 5.2 if is_x_long else 3.0
                 map_min = 3.0 if is_x_long else 2.0
                 if tts_dur > (map_cap - 0.15):
                     spd = min(1.35, round((tts_dur + 0.12) / (map_cap - 0.10), 2))
@@ -572,15 +673,16 @@ def sync_beats_with_voiceover(
                     tts_dur = tts_dur / spd
                 target_dur = max(map_min, min(map_cap, tts_dur + pad_tail))
             else:
-                min_act = 4.5 if is_x_long else 3.2
+                min_act = 4.5 if is_x_long else 2.6
                 target_dur = max(min_act, tts_dur + pad_tail)
             s = float(b["start_sec"])
             max_avail = max(2.5, float(source_duration or 600.0) - s - 0.2)
             if target_dur > max_avail:
                 target_dur = max_avail
 
-            # Ajustar audio exacto a target_dur con silencio de cola si hace falta
-            af = f"{atempo_prefix}apad=whole_dur={target_dur:.3f}"
+            # Recortar silencio inicial del MP3 TTS para arranque instantáneo en t=0.04s
+            trim_start_filter = "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,"
+            af = f"{trim_start_filter}{atempo_prefix}apad=whole_dur={target_dur:.3f}"
             if enable_enhancer:
                 af = f"{VOICE_ENHANCER_CHAIN},{af}"
             cmd_p = [
@@ -681,15 +783,21 @@ def ensure_map_location_beat(
     beats: List[Dict[str, Any]],
     duration: float,
     work_dir: Path = TEMP_DIR,
+    window_start: Optional[float] = None,
+    window_end: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
     """
     Regla obligatoria de guía: el Acto `map_location` DEBE mostrar un mapa real de ubicación
-    (y durar 2.0-2.6s, nunca medio clip). Si el timestamp elegido por la IA no muestra mapa,
-    escanea el origen a 0.5 fps para re-encajarlo; si el vídeo no tiene mapa en absoluto,
-    aborta con VisualComplianceRejectedError para no publicar guías sin localización.
+    dentro de la MISMA ventana contigua [window_start, window_end] (nunca salta a otro capítulo).
+    Si ese capítulo no tiene mapa real dentro de su propio rango, aborta con VisualComplianceRejectedError.
     """
     if not beats or not source_video or not Path(source_video).exists():
         return beats
+
+    w_start = max(0.0, float(window_start)) if window_start is not None else 0.0
+    w_end = min(float(duration or 0.0), float(window_end)) if window_end is not None else float(duration or 0.0)
+    if w_end <= w_start + 5.0:
+        w_start, w_end = 0.0, float(duration or 0.0)
 
     map_idx = next((i for i, b in enumerate(beats) if str(b.get("act") or "").lower() == "map_location"), None)
     if map_idx is None:
@@ -698,34 +806,38 @@ def ensure_map_location_beat(
     mb = beats[map_idx]
     s = float(mb.get("start_sec", 0.0))
     e = float(mb.get("end_sec", s + 2.4))
-    mid_ts = [round(s + max(0.2, (e - s) * r), 2) for r in (0.3, 0.7)]
     best_cur = 0.0
-    for idx_c, ts in enumerate(mid_ts):
-        tmp_f = work_dir / f"_mapchk_{os.getpid()}_{idx_c}.jpg"
-        try:
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ts:.2f}", "-i", str(source_video),
-                 "-frames:v", "1", "-vf", "scale=120:68", str(tmp_f)],
-                capture_output=True, timeout=8,
-            )
-            if tmp_f.exists():
-                best_cur = max(best_cur, _frame_map_score(tmp_f))
-        except Exception:
-            pass
-        finally:
-            tmp_f.unlink(missing_ok=True)
+    if w_start <= s and e <= w_end:
+        mid_ts = [round(s + max(0.2, (e - s) * r), 2) for r in (0.3, 0.7)]
+        for idx_c, ts in enumerate(mid_ts):
+            tmp_f = work_dir / f"_mapchk_{os.getpid()}_{idx_c}.jpg"
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ts:.2f}", "-i", str(source_video),
+                     "-frames:v", "1", "-vf", "scale=120:68", str(tmp_f)],
+                    capture_output=True, timeout=8,
+                )
+                if tmp_f.exists():
+                    best_cur = max(best_cur, _frame_map_score(tmp_f))
+            except Exception:
+                pass
+            finally:
+                tmp_f.unlink(missing_ok=True)
 
-    if best_cur >= 0.14:
-        return beats
+        if best_cur >= 0.14:
+            return beats
 
-    # No había mapa en el timestamp elegido -> escaneo rápido con seeks directos (-ss antes de -i, nunca da timeout)
+    # No había mapa en el timestamp elegido -> escaneo rápido SOLO dentro de [w_start, w_end]
     best_ts = None
     best_ratio = 0.0
-    scan_limit = min(max(10.0, duration - 2.0), 480.0)
-    n_probes = 28
-    probe_step = scan_limit / max(1, n_probes)
+    scan_start = max(0.5, w_start + 0.5)
+    scan_end = max(scan_start + 2.0, min(w_end - 1.5, scan_start + 240.0))
+    n_probes = 20
+    probe_step = max(1.0, (scan_end - scan_start) / max(1, n_probes))
     for idx_f in range(n_probes):
-        ts_p = round(max(1.5, idx_f * probe_step + 1.0), 1)
+        ts_p = round(scan_start + idx_f * probe_step, 1)
+        if ts_p >= scan_end:
+            break
         tmp_f = work_dir / f"_mapenf_{os.getpid()}_{idx_f:02d}.jpg"
         try:
             subprocess.run(
@@ -745,15 +857,15 @@ def ensure_map_location_beat(
             tmp_f.unlink(missing_ok=True)
 
     if best_ts is not None and best_ratio >= 0.16:
-        new_s = max(0.5, min(best_ts, max(1.0, duration - 3.0)))
-        new_e = round(min(duration - 0.3, new_s + 2.5), 2)
+        new_s = max(w_start, min(best_ts, max(w_start, w_end - 2.8)))
+        new_e = round(min(w_end - 0.2, new_s + 2.5), 2)
         updated = list(beats)
         updated[map_idx] = {**mb, "start_sec": round(new_s, 2), "end_sec": new_e}
-        print(f"[✓ Map Gate] Acto 'map_location' re-encajado al mapa real: {s:.1f}s -> {new_s:.1f}s-{new_e:.1f}s (score={best_ratio:.2f}).")
+        print(f"[✓ Map Gate] Acto 'map_location' re-encajado dentro del capítulo ({w_start:.0f}s-{w_end:.0f}s): {s:.1f}s -> {new_s:.1f}s-{new_e:.1f}s (score={best_ratio:.2f}).")
         return updated
 
     raise VisualComplianceRejectedError(
-        f"Guía sin mapa real de localización (score_act2={best_cur:.2f}, max_video={best_ratio:.2f})"
+        f"Capítulo sin mapa real en [{w_start:.0f}s-{w_end:.0f}s] (score_act2={best_cur:.2f}, max_cap={best_ratio:.2f})"
     )
 
 
@@ -764,23 +876,27 @@ def sanitize_gameplay_beats_against_menus(
     work_dir: Path = TEMP_DIR,
     min_motion: float = 6.5,
     max_bright_ui_ratio: float = 0.42,
+    window_start: Optional[float] = None,
+    window_end: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
     """
     Verifica visualmente cada acto de gameplay (no 'map_location') para evitar que
     entren menús de pausa o tablas de estadísticas recortadas lateralmente.
-    Si detecta un tramo estático/tabla, desplaza el inicio al offset cercano con gameplay en movimiento.
+    Mantiene todo desplazamiento estrictamente dentro de [window_start, window_end].
     """
     if not beats or not source_video or not Path(source_video).exists():
         return beats
 
     cleaned: List[Dict[str, Any]] = []
-    max_dur = float(source_duration or 0.0)
+    w_start = max(0.0, float(window_start)) if window_start is not None else 0.0
+    w_end = min(float(source_duration or 0.0), float(window_end)) if window_end is not None else float(source_duration or 0.0)
+    max_dur = w_end if w_end > w_start else float(source_duration or 0.0)
 
     for b in beats:
         act = str(b.get("act") or "").lower()
         s = float(b.get("start_sec", 0.0))
         e = float(b.get("end_sec", s + 4.0))
-        beat_dur = max(3.5, e - s)
+        beat_dur = max(2.5, e - s)
 
         if "map" in act:
             cleaned.append(b)
@@ -796,7 +912,7 @@ def sanitize_gameplay_beats_against_menus(
         best_motion = motion
         for delta in (5.0, 10.0, -5.0, 16.0, -10.0, 24.0):
             cand_s = s + delta
-            if cand_s < 0.0 or (max_dur > 0 and cand_s + beat_dur > max_dur - 0.5):
+            if cand_s < w_start or (max_dur > 0 and cand_s + beat_dur > max_dur - 0.3):
                 continue
             c_mot, c_ui = _measure_segment_motion_and_ui(source_video, cand_s, beat_dur, work_dir)
             if c_mot >= min_motion and not (c_ui >= max_bright_ui_ratio and c_mot < 14.0):
@@ -930,6 +1046,84 @@ def narrate_compiled_beats_from_video(
     return beats
 
 
+def _compile_from_contiguous_windows(
+    source_video: Path,
+    video_id: str,
+    ctx: Dict[str, Any],
+    work_dir: Path,
+    profile: str,
+) -> Optional[Tuple[Path, Path, Path, Dict[str, Any]]]:
+    """
+    Ejecuta la compilación Multi-Beat encerrada en UNA SOLA ventana contigua (tema único o 1 capítulo).
+    Si un capítulo no tiene mapa real dentro de su propio rango, se descarta ese capítulo y se prueba
+    el siguiente (máx 3); jamás mezcla timestamps entre capítulos distintos.
+    """
+    dur = float(ctx.get("duration") or 0)
+    title = str(ctx.get("title") or "")
+    chapters = ctx.get("chapters") or []
+    segments = ctx.get("segments") or []
+    windows = select_contiguous_chapter_windows(dur, chapters, title=title)
+    if not windows:
+        return None
+
+    tag = "xlong" if profile == "x_long" else "mb"
+    last_vis_err: Optional[VisualComplianceRejectedError] = None
+
+    for w_idx, (w_start, w_end, ch_title) in enumerate(windows[:3]):
+        print(f"[GuideCompiler] Ventana contigua #{w_idx + 1}: '{ch_title}' [{w_start:.1f}s - {w_end:.1f}s]")
+        plan = plan_multi_beat_guide(
+            title,
+            dur,
+            chapters,
+            segments,
+            source_video=source_video,
+            work_dir=work_dir,
+            profile=profile,
+            window_start=w_start,
+            window_end=w_end,
+            chapter_title=ch_title,
+        )
+        if not plan or not plan.get("beats"):
+            continue
+
+        clean_beats = sanitize_gameplay_beats_against_menus(
+            source_video, plan["beats"], dur, work_dir, window_start=w_start, window_end=w_end
+        )
+        try:
+            clean_beats = ensure_map_location_beat(
+                source_video, clean_beats, dur, work_dir, window_start=w_start, window_end=w_end
+            )
+        except VisualComplianceRejectedError as vis_err:
+            # Si hay más capítulos candidatos y el rechazo es por falta de mapa en este capítulo, probar el siguiente
+            if "sin mapa real" in str(vis_err).lower() and w_idx + 1 < min(3, len(windows)):
+                print(f"[GuideCompiler] Capítulo '{ch_title}' descartado ({vis_err}); probando siguiente capítulo...")
+                last_vis_err = vis_err
+                continue
+            raise
+
+        grounded_beats = narrate_compiled_beats_from_video(
+            source_video, clean_beats, title, profile=profile, work_dir=work_dir
+        )
+
+        dub_mp3 = work_dir / f"{video_id}_{tag}_dub.mp3"
+        synced_beats, ok_tts = sync_beats_with_voiceover(grounded_beats, dur, dub_mp3, work_dir, profile=profile)
+        if not ok_tts or not synced_beats:
+            continue
+
+        comp_mp4 = work_dir / f"{video_id}_{tag}_compiled.mp4"
+        srt_path = work_dir / f"{video_id}_{tag}_es.srt"
+        ok_vid, _ = compile_multi_beat_video(source_video, synced_beats, comp_mp4, srt_path)
+        if not ok_vid or not comp_mp4.exists():
+            continue
+
+        plan["chapter_window"] = {"start_sec": w_start, "end_sec": w_end, "chapter_title": ch_title}
+        return comp_mp4, srt_path, dub_mp3, plan
+
+    if last_vis_err is not None:
+        raise last_vis_err
+    return None
+
+
 def build_multi_beat_guide_package(
     url: str,
     video_id: str,
@@ -938,8 +1132,8 @@ def build_multi_beat_guide_package(
     profile: str = "short",
 ) -> Optional[Tuple[Path, Path, Path, Dict[str, Any]]]:
     """
-    Pipeline completo de compilación Multi-Beat (2 fases visualmente alineadas):
-    - profile="short": 17-23s para YouTube Shorts y TikTok (9:16).
+    Pipeline completo de compilación Multi-Beat (2 fases visualmente alineadas, 1 solo capítulo contiguo):
+    - profile="short": 14-19s para YouTube Shorts y TikTok (9:16).
     - profile="x_long": 45-70s para X (Twitter) en 16:9 nativo.
     """
     try:
@@ -948,39 +1142,7 @@ def build_multi_beat_guide_package(
         min_src = 65.0 if profile == "x_long" else 45.0
         if dur < min_src:
             return None
-        plan = plan_multi_beat_guide(
-            ctx.get("title", ""),
-            dur,
-            ctx.get("chapters") or [],
-            ctx.get("segments") or [],
-            source_video=source_video,
-            work_dir=work_dir,
-            profile=profile,
-        )
-        if not plan or not plan.get("beats"):
-            return None
-
-        # Fase 1b: filtrar menús/tablas y exigir mapa real en Acto 2 ANTES de narrar
-        clean_beats = sanitize_gameplay_beats_against_menus(source_video, plan["beats"], dur, work_dir)
-        clean_beats = ensure_map_location_beat(source_video, clean_beats, dur, work_dir)
-        # Fase 2: Gemini VE el vídeo ya cortado y redacta el guion exacto de lo que sale en pantalla
-        grounded_beats = narrate_compiled_beats_from_video(
-            source_video, clean_beats, ctx.get("title", ""), profile=profile, work_dir=work_dir
-        )
-
-        tag = "xlong" if profile == "x_long" else "mb"
-        dub_mp3 = work_dir / f"{video_id}_{tag}_dub.mp3"
-        synced_beats, ok_tts = sync_beats_with_voiceover(grounded_beats, dur, dub_mp3, work_dir, profile=profile)
-        if not ok_tts or not synced_beats:
-            return None
-
-        comp_mp4 = work_dir / f"{video_id}_{tag}_compiled.mp4"
-        srt_path = work_dir / f"{video_id}_{tag}_es.srt"
-        ok_vid, _ = compile_multi_beat_video(source_video, synced_beats, comp_mp4, srt_path)
-        if not ok_vid or not comp_mp4.exists():
-            return None
-
-        return comp_mp4, srt_path, dub_mp3, plan
+        return _compile_from_contiguous_windows(source_video, video_id, ctx, work_dir, profile)
     except VisualComplianceRejectedError:
         raise
     except Exception as e:
@@ -995,9 +1157,8 @@ def build_multi_beat_guide_package_from_url(
     profile: str = "short",
 ) -> Optional[Tuple[Path, Path, Path, Dict[str, Any]]]:
     """
-    Descarga y compila una guía Multi-Beat directamente desde URL (YouTube o X).
-    Descarga primero el vídeo en 4K UHD, filtra menús y hace que Gemini VEA el vídeo
-    ya montado antes de escribir la narración definitiva.
+    Descarga y compila una guía Multi-Beat directamente desde URL (YouTube o X)
+    con coherencia estricta por capítulo único.
     """
     if "/shorts/" in (url or "").lower():
         return None
@@ -1011,8 +1172,6 @@ def build_multi_beat_guide_package_from_url(
             print(f"[GuideCompiler] Omitido ({video_id}): duración {dur:.1f}s < mínimo {min_src:.0f}s.")
             return None
 
-        # Vídeos largos (>5 min) en 4K pesan 2-4 GB y superan el timeout de 180s -> bajar en 1080p para que
-        # GuideCompiler (14-18s + Fase 2 Vision) NUNCA falle por timeout ni caiga al ensamblador antiguo de 26s.
         max_h = 1080 if dur > 300.0 else 3840
         fmt_sel = (
             f"bestvideo[height<={max_h}][ext=mp4]+bestaudio[ext=m4a]/"
@@ -1037,38 +1196,7 @@ def build_multi_beat_guide_package_from_url(
             print(f"[GuideCompiler] Falló descarga origen ({video_id}, rc={dl_res.returncode}): {err_tail[0]}")
             return None
 
-        plan = plan_multi_beat_guide(
-            ctx.get("title", ""),
-            dur,
-            ctx.get("chapters") or [],
-            ctx.get("segments") or [],
-            source_video=src_mp4,
-            work_dir=work_dir,
-            profile=profile,
-        )
-        if not plan or not plan.get("beats"):
-            return None
-
-        # Fase 1b: filtrar menús/tablas y exigir mapa real en Acto 2 ANTES de narrar
-        clean_beats = sanitize_gameplay_beats_against_menus(src_mp4, plan["beats"], dur, work_dir)
-        clean_beats = ensure_map_location_beat(src_mp4, clean_beats, dur, work_dir)
-        # Fase 2: Gemini VE el vídeo ya cortado y redacta el guion exacto de lo que sale en pantalla
-        grounded_beats = narrate_compiled_beats_from_video(
-            src_mp4, clean_beats, ctx.get("title", ""), profile=profile, work_dir=work_dir
-        )
-
-        dub_mp3 = work_dir / f"{video_id}_{tag}_dub.mp3"
-        synced_beats, ok_tts = sync_beats_with_voiceover(grounded_beats, dur, dub_mp3, work_dir, profile=profile)
-        if not ok_tts or not synced_beats:
-            return None
-
-        comp_mp4 = work_dir / f"{video_id}_{tag}_compiled.mp4"
-        srt_path = work_dir / f"{video_id}_{tag}_es.srt"
-        ok_vid, _ = compile_multi_beat_video(src_mp4, synced_beats, comp_mp4, srt_path)
-        if not ok_vid or not comp_mp4.exists():
-            return None
-
-        return comp_mp4, srt_path, dub_mp3, plan
+        return _compile_from_contiguous_windows(src_mp4, video_id, ctx, work_dir, profile)
     except VisualComplianceRejectedError:
         raise
     except Exception as e:

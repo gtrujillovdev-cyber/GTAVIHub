@@ -249,6 +249,7 @@ class TestPhase1Fixes(unittest.TestCase):
         leftover_pngs = list(Path(self.test_dir).glob("*.png"))
         self.assertEqual(leftover_pngs, [])
 
+    @patch.dict("os.environ", {"ENABLE_INSTAGRAM": "true"})
     def test_social_publisher_skips_downscale_on_dry_run_and_quota_full(self):
         from src.social_publisher import SocialPublisher
 

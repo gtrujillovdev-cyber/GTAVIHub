@@ -1248,7 +1248,9 @@ def render_final_video(
     format_preset: Optional[str] = None,
     context_badge: str = "",
     cached_dimensions: Optional[Tuple[int, int]] = None,
-    caspahz_style: bool = False
+    caspahz_style: bool = False,
+    cover_image_path: Optional[Path] = None,
+    cover_duration_sec: float = 0.04,
 ) -> bool:
     """
     Ensamblaje viral definitivo con KARAOKE GLOW, GANCHO SUPERIOR (0-2.5s) y ENCUADRE INTELIGENTE:
@@ -1616,6 +1618,13 @@ def render_final_video(
         watermark_idx = input_idx
         input_idx += 1
 
+    # Portada Frame 0 opcional (integrada en el mismo pase FFmpeg -> cero recodificaciones extra)
+    cover_idx = None
+    if cover_image_path and Path(cover_image_path).exists():
+        cmd.extend(["-i", str(cover_image_path)])
+        cover_idx = input_idx
+        input_idx += 1
+
     # Subtítulos Karaoke como inputs
     sub_inputs_start = input_idx
     for sp, _, _ in sub_pngs:
@@ -1767,10 +1776,20 @@ def render_final_video(
         )
         current_v = "v_pbar"
 
+    # E2) Portada Frame 0 (1 fotograma @ 30fps = 0.04s) integrada en el mismo pase
+    if cover_idx is not None:
+        cov_dur = max(0.03, min(0.15, float(cover_duration_sec or 0.04)))
+        filter_chains.append(
+            f"[{cover_idx}:v]scale={canvas_w}:{canvas_h}:force_original_aspect_ratio=decrease,"
+            f"pad={canvas_w}:{canvas_h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=rgba[v_cov]"
+        )
+        filter_chains.append(f"[{current_v}][v_cov]overlay=0:0:enable='lt(t,{cov_dur:.2f})'[v_covered]")
+        current_v = "v_covered"
+
     if pad_sec > 0.0:
-        filter_chains.append(f"[{current_v}]tpad=stop_mode=clone:stop_duration={pad_sec}[v_body]")
+        filter_chains.append(f"[{current_v}]tpad=stop_mode=clone:stop_duration={pad_sec},fps=30,setpts=PTS-STARTPTS[v_body]")
     else:
-        filter_chains.append(f"[{current_v}]null[v_body]")
+        filter_chains.append(f"[{current_v}]fps=30,setpts=PTS-STARTPTS[v_body]")
 
     if audio_filter:
         filter_chains.append(audio_filter)
@@ -1826,7 +1845,7 @@ def render_final_video(
                 sp.unlink(missing_ok=True)
             except OSError:
                 pass
-        for extra_png in (vignette_png, hook_png, badge_png, retention_png, cta_png):
+        for extra_png in (vignette_png, hook_png, badge_png, retention_png, cta_png, watermark_png):
             if extra_png and extra_png.exists():
                 try:
                     extra_png.unlink(missing_ok=True)

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from src.compliance_auditor import ComplianceAuditor, PLATFORM_POLICIES
 from src.channels import is_strictly_gta
 
@@ -408,6 +409,7 @@ class TestCompliance(unittest.TestCase):
         )
         self.assertTrue(elig_split)
 
+    @patch.dict("os.environ", {"ENABLE_INSTAGRAM": "true"})
     def test_instagram_session_account_isolation(self):
         import os
         import sys

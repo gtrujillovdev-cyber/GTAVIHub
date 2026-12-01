@@ -901,6 +901,27 @@ def process_single_video(
         effective_dub_audio = stems_audio_path
         print("[Stem Separator] Audio con musica atenuada pasado directamente al render (sin mux intermedio).")
 
+    # Generar portada Caspahz ANTES del render para inyectarla en Frame 0 (0.04s) dentro del MISMO pase FFmpeg
+    caspahz_cover_path = None
+    caspahz_cover_ready = False
+    if is_short and video_path and video_path.exists():
+        try:
+            from .thumbnail_generator import render_caspahz_cover_image
+            cover_res = render_caspahz_cover_image(
+                video_path=video_path,
+                output_cover_path=thumb_path,
+                title_text=metadata.get("title", original_title),
+                category_hint=f"{archetype} {original_title}",
+                clean_source_video=video_path,
+                cover_line1_override=(_mb_plan or {}).get("cover_line1", "") if isinstance(_mb_plan, dict) else "",
+                cover_line2_override=(_mb_plan or {}).get("cover_line2", "") if isinstance(_mb_plan, dict) else "",
+            )
+            if cover_res and cover_res.exists():
+                caspahz_cover_path = cover_res
+                caspahz_cover_ready = True
+        except Exception as e:
+            print(f"[Caspahz Cover] Aviso generando portada previa: {e}")
+
     success_render = render_final_video(
         input_video=video_path,
         output_video=output_path,
@@ -913,7 +934,9 @@ def process_single_video(
         format_preset=target_preset,
         context_badge=metadata.get("context_badge", ""),
         cached_dimensions=(width, height),
-        caspahz_style=is_caspahz_guide
+        caspahz_style=is_caspahz_guide,
+        cover_image_path=caspahz_cover_path,
+        cover_duration_sec=0.04,
     )
 
     if not success_render or not output_path.exists():
@@ -964,12 +987,11 @@ def process_single_video(
         except Exception as e:
             print(f"[Seamless Loop] Info: {e}")
 
-    # 5c-ter. Portada Caspahz en Frame 0 (0.12s) para que el feed de YouTube Shorts luzca uniforme
-    caspahz_cover_ready = False
-    if is_short and output_path.exists():
+    # 5c-ter. Portada Caspahz ya inyectada en Frame 0 dentro de render_final_video (máx 2 pases FFmpeg).
+    # Si falló antes del render (p. ej. falta de archivo previo), generar al menos la miniatura .jpg para YouTube API.
+    if is_short and output_path.exists() and not caspahz_cover_ready:
         try:
             from .thumbnail_generator import render_caspahz_cover_image
-            from .video_editor import inject_first_frame_cover
             cover_res = render_caspahz_cover_image(
                 video_path=output_path,
                 output_cover_path=thumb_path,
@@ -979,8 +1001,7 @@ def process_single_video(
                 cover_line1_override=(_mb_plan or {}).get("cover_line1", "") if isinstance(_mb_plan, dict) else "",
                 cover_line2_override=(_mb_plan or {}).get("cover_line2", "") if isinstance(_mb_plan, dict) else "",
             )
-            if cover_res and cover_res.exists():
-                caspahz_cover_ready = inject_first_frame_cover(output_path, cover_res, duration_sec=0.04)
+            caspahz_cover_ready = bool(cover_res and cover_res.exists())
         except Exception as e:
             print(f"[Caspahz Cover] Aviso no bloqueante: {e}")
 
