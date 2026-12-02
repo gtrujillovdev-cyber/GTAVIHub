@@ -58,18 +58,24 @@ def _extract_tiktok_id(url: str) -> str:
         return url.split("/video/", 1)[1].split("?", 1)[0].split("/", 1)[0].strip()
     return ""
 
+def _is_valid_yt_id(vid: str) -> bool:
+    import re
+    return bool(vid and re.match(r"^[A-Za-z0-9_-]{3,20}$", vid.strip()))
+
+
 def _extract_youtube_id(url: str) -> str:
     """Extrae el video ID de YouTube desde URLs youtu.be, watch?v= o /shorts/."""
     if not url or not isinstance(url, str):
         return ""
     u = url.strip()
+    cand = ""
     if "youtu.be/" in u:
-        return u.split("youtu.be/", 1)[1].split("?", 1)[0].split("&", 1)[0].strip("/")
-    if "/shorts/" in u:
-        return u.split("/shorts/", 1)[1].split("?", 1)[0].split("&", 1)[0].strip("/")
-    if "v=" in u:
-        return u.split("v=", 1)[1].split("&", 1)[0].strip("/")
-    return ""
+        cand = u.split("youtu.be/", 1)[1].split("?", 1)[0].split("&", 1)[0].strip("/")
+    elif "/shorts/" in u:
+        cand = u.split("/shorts/", 1)[1].split("?", 1)[0].split("&", 1)[0].strip("/")
+    elif "v=" in u:
+        cand = u.split("v=", 1)[1].split("&", 1)[0].strip("/")
+    return cand if _is_valid_yt_id(cand) else ""
 
 
 def record_published_video(
@@ -180,7 +186,7 @@ def sync_youtube_analytics_retention(limit: int = 25) -> Dict[str, Any]:
     yt_ids = []
     for r in reversed(records):
         yid = r.get("youtube_video_id") or _extract_youtube_id(r.get("youtube_url", ""))
-        if yid and yid not in yt_ids:
+        if _is_valid_yt_id(yid or "") and yid not in yt_ids:
             yt_ids.append(yid)
         if len(yt_ids) >= limit:
             break
