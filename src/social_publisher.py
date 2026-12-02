@@ -383,6 +383,7 @@ class SocialPublisher:
                     "disable_duet": False,
                     "disable_comment": False,
                     "disable_stitch": False,
+                    "video_cover_timestamp_ms": 0,
                 },
                 "source_info": {
                     "source": "FILE_UPLOAD",
@@ -404,6 +405,10 @@ class SocialPublisher:
             init_json = init_resp.json()
             err = init_json.get("error", {})
             if err.get("code") == "unaudited_client_can_only_post_to_private_accounts":
+                allow_inbox = os.getenv("TIKTOK_ALLOW_INBOX_DRAFT_FALLBACK", "false").lower() in ("true", "1", "yes")
+                if not allow_inbox:
+                    print("[TikTok API Oficial] App pendiente de revisión pública (unaudited); saltando a Playwright para publicar en público.")
+                    return None
                 print("[TikTok API Oficial] App pendiente de auditoría en cuenta pública: usando Inbox Draft API (video.upload)...")
                 inbox_payload = {
                     "source_info": {

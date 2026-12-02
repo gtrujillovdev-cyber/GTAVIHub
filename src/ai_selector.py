@@ -215,6 +215,30 @@ def select_best_candidate_ai(
     last_pub_angle = recent_published_angles[-1] if recent_published_angles else None
     recent_window_4 = recent_published_angles[-4:] if len(recent_published_angles) >= 4 else recent_published_angles
 
+    def _classify_guide_subniche(title_str: str) -> str:
+        t = (title_str or "").lower()
+        if any(k in t for k in ("coche", "supercoche", "car", "supercar", "bugatti", "ferrari", "grotti", "rolls", "bravado", "emerus", "cheetah", "chevelle", "vehículo", "vehiculo")):
+            return "vehiculos_gratis"
+        if any(k in t for k in ("dinero", "money", "cash", "$", "millón", "millon", "glitch", "rico", "rich")):
+            return "dinero_rapido"
+        if any(k in t for k in ("arma", "weapon", "fusil", "sniper", "rifle", "pistol", "cuchillo", "knife", "gun")):
+            return "armas_ocultas"
+        if any(k in t for k in ("búnker", "bunker", "secreto", "secret", "flamenco", "easter egg", "ubicación", "ubicacion", "location", "mapa")):
+            return "ubicaciones_secretos"
+        return "otro"
+
+    recent_subniches: List[str] = []
+    try:
+        if PROCESSED_FILE.exists():
+            with open(PROCESSED_FILE, "r", encoding="utf-8") as f:
+                hist_sn = json.load(f)
+                for pe in [e for e in hist_sn if e.get("status") in ("completed", "published_via_copilot")][-3:]:
+                    sn = _classify_guide_subniche(pe.get("youtube_title") or pe.get("title") or pe.get("original_title") or "")
+                    if sn != "otro":
+                        recent_subniches.append(sn)
+    except Exception:
+        pass
+
     # Bucle cerrado real desde performance_records.json / ab_tracking_summary:
     # - Matar temas muertos (>=3 clips bajo mediana / <300 vistas o <20% retención)
     # - Replicar temas ganadores (>= percentil 75 del canal)
@@ -264,7 +288,15 @@ def select_best_candidate_ai(
         if any(k in tl for k in ("ps5 vs", "30 fps", "60 fps", "comparativa gráfica", "comparativa grafica", "primer trailer", "fecha de salida", "release date")):
             s -= 30.0
 
-        # 5. Anti-monocultura: no repetir ángulo consecutivo ni saturar categoría
+        # 5. Anti-monocultura: no repetir ángulo ni sub-nicho consecutivo (ej. 5 coches gratis seguidos)
+        cand_subniche = _classify_guide_subniche(item.get("title") or "")
+        if cand_subniche != "otro":
+            if recent_subniches and cand_subniche == recent_subniches[-1]:
+                s -= 50.0
+            elif recent_subniches.count(cand_subniche) >= 2:
+                s -= 40.0
+            elif cand_subniche not in recent_subniches:
+                s += 18.0
         if last_pub_angle and cand_angle == last_pub_angle:
             s -= 25.0
         if recent_window_4.count(cand_angle) >= 2:
