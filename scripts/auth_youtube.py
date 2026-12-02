@@ -11,7 +11,8 @@ SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/youtube.force-ssl",
-    "https://www.googleapis.com/auth/youtube"
+    "https://www.googleapis.com/auth/youtube",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
 ]
 
 # Si el script está en scripts/, el root del proyecto es el padre del directorio scripts
@@ -50,7 +51,13 @@ def authenticate_youtube():
     creds = None
     if TOKEN_FILE.exists():
         try:
-            creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+            raw_tok = json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
+            existing_scopes = set(raw_tok.get("scopes") or [])
+            if not set(SCOPES).issubset(existing_scopes):
+                print("[*] Faltan nuevos scopes (yt-analytics.readonly). Forzando re-autorización...")
+                creds = None
+            else:
+                creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
         except Exception:
             creds = None
 
