@@ -212,9 +212,27 @@ class TestBreakoutAuditFixes(unittest.TestCase):
                         force_vertical=True,
                     )
             self.assertIsNotNone(res)
-            im = Image.open(res)
-            self.assertGreater(im.height, im.width, f"Expected 9:16 portrait cover, got {im.size}")
-            self.assertAlmostEqual(im.width / im.height, 9 / 16, places=2)
+            with Image.open(res) as im:
+                self.assertGreater(im.height, im.width, f"Expected 9:16 portrait cover, got {im.size}")
+                self.assertAlmostEqual(im.width / im.height, 9 / 16, places=2)
+
+    def test_build_tiktok_cover_variant_uses_temp_dir(self):
+        from src import video_editor
+
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            src_mp4 = td_p / "yt_master.mp4"
+            cov_jpg = td_p / "cover.jpg"
+            src_mp4.write_bytes(b"mp4data")
+            cov_jpg.write_bytes(b"jpgdata")
+            with patch.object(video_editor, "TEMP_DIR", td_p), \
+                 patch.object(video_editor, "inject_first_frame_cover", return_value=True) as mock_inj:
+                variant = video_editor.build_tiktok_cover_variant(src_mp4, cov_jpg, duration_sec=0.35)
+                self.assertIsNotNone(variant)
+                self.assertTrue(variant.exists())
+                self.assertEqual(variant.parent, td_p)
+                mock_inj.assert_called_once()
+                variant.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

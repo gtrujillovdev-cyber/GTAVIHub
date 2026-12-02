@@ -8,7 +8,7 @@ from typing import Optional, Tuple, List, Dict, Any
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 from .config import (
-    BASE_DIR, FFMPEG_VIDEO_CODEC, FFMPEG_BITRATE, FFMPEG_THREADS, SUBTITLE_OFFSET,
+    BASE_DIR, TEMP_DIR, FFMPEG_VIDEO_CODEC, FFMPEG_BITRATE, FFMPEG_THREADS, SUBTITLE_OFFSET,
     is_quant_busy, ENABLE_4K_SHORTS, CANVAS_WIDTH, CANVAS_HEIGHT, FFMPEG_MAXRATE, FFMPEG_BUFSIZE
 )
 from .emoji_renderer import (
