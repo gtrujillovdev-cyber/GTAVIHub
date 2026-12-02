@@ -1250,7 +1250,7 @@ def render_final_video(
     cached_dimensions: Optional[Tuple[int, int]] = None,
     caspahz_style: bool = False,
     cover_image_path: Optional[Path] = None,
-    cover_duration_sec: float = 0.04,
+    cover_duration_sec: float = 0.35,
 ) -> bool:
     """
     Ensamblaje viral definitivo con KARAOKE GLOW, GANCHO SUPERIOR (0-2.5s) y ENCUADRE INTELIGENTE:
@@ -1776,9 +1776,9 @@ def render_final_video(
         )
         current_v = "v_pbar"
 
-    # E2) Portada Frame 0 (1 fotograma @ 30fps = 0.04s) integrada en el mismo pase
+    # E2) Portada Frame 0 (0.35s = ~10 fotogramas @ 30fps) para que TikTok y YouTube capturen la portada en el grid 3:4
     if cover_idx is not None:
-        cov_dur = max(0.03, min(0.15, float(cover_duration_sec or 0.04)))
+        cov_dur = max(0.04, min(0.50, float(cover_duration_sec or 0.35)))
         filter_chains.append(
             f"[{cover_idx}:v]scale={canvas_w}:{canvas_h}:force_original_aspect_ratio=decrease,"
             f"pad={canvas_w}:{canvas_h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=rgba[v_cov]"

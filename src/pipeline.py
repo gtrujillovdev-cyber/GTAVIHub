@@ -870,7 +870,7 @@ def process_single_video(
         effective_dub_audio = stems_audio_path
         print("[Stem Separator] Audio con musica atenuada pasado directamente al render (sin mux intermedio).")
 
-    # Generar portada Caspahz ANTES del render para inyectarla en Frame 0 (0.04s) dentro del MISMO pase FFmpeg
+    # Generar portada Caspahz ANTES del render para inyectarla en Frame 0 (0.35s) dentro del MISMO pase FFmpeg
     caspahz_cover_path = None
     caspahz_cover_ready = False
     if is_short and video_path and video_path.exists():
@@ -905,7 +905,7 @@ def process_single_video(
         cached_dimensions=(width, height),
         caspahz_style=is_caspahz_guide,
         cover_image_path=caspahz_cover_path,
-        cover_duration_sec=0.04,
+        cover_duration_sec=0.35,
     )
 
     if not success_render or not output_path.exists():
