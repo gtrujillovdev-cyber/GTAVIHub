@@ -19,7 +19,17 @@ HEARTBEAT="$DIR/data/heartbeat.txt"
 
 mkdir -p "$LOG_DIR"
 
-BOT_PATTERN="$DIR/main.py --telegram"
+BOT_PATTERN="main\.py.*--telegram"
+
+# 0. Deduplicación estricta: garantizar exactamente 1 único proceso main.py --telegram
+PIDS=($(pgrep -f "$BOT_PATTERN" 2>/dev/null || true))
+if [ "${#PIDS[@]}" -gt 1 ]; then
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [Watchdog] Detectados ${#PIDS[@]} procesos duplicados (${PIDS[*]}). Manteniendo el más antiguo (${PIDS[0]}) y terminando extras..." >> "$LOG_DIR/watchdog.log"
+    for ((i=1; i<${#PIDS[@]}; i++)); do
+        kill -TERM "${PIDS[$i]}" 2>/dev/null || true
+    done
+    sleep 1
+fi
 
 # 1. Comprobación de Heartbeat (detectar si el proceso está congelado/pillado)
 NOW=$(date +%s)

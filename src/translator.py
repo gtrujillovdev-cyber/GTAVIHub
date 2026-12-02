@@ -406,10 +406,10 @@ Tu tarea es ADAPTAR EL TONO Y FORMATO AL CONTENIDO REAL:
    - "noticia_oficial" (comunicados de Rockstar, capturas oficiales, portadas, fechas)
    - "reaccion_streamer" (momentos de streamers)
    - "gameplay_puro" (misiones, jugabilidad real, capturas in-game, mundo abierto)
-2. "viral_title": Título limpio y muy atractivo para búsqueda y móvil en ESPAÑOL (estilo natural mixto, NO todo en mayúsculas gritonas), máx 68 caracteres, con 1 emoji relevante y "#GTA6" opcional al final. Si es una guía de localización/secreto (coche gratis, método de dinero, arma oculta), prioriza el formato "[BENEFICIO CUANTIFICADO O SECRETO] + [LOCALIZACIÓN/CÓMO CONSEGUIRLO]" (ej. "Cómo conseguir este Supercoche GRATIS de $32.000 en GTA 6 🤑 #GTA6"). NUNCA pongas "#Shorts" ni "#SHORTS" en el título ni promesas falsas de "fecha confirmada".
-3. "summary": Un resumen apasionante de 2 párrafos en español fiel al contenido real del vídeo. Si es una guía/secreto de localización, explica claramente dónde está la ubicación y qué hay que hacer exactamente allí, y cierra con: "Guarda este vídeo y sígueme para una nueva localización secreta de GTA 6 cada día."
-4. "hook": Titular visual en ESPAÑOL de 2 líneas cortas separado por '\\n' (máx 18 chars por línea, en MAYÚSCULAS, SIN '¿' ni '?'). Pon SIEMPRE en la Línea 1 la localización/contexto y en la Línea 2 la RECOMPENSA o ACCIÓN clave que frena el scroll (ej. "EN ESTE PUNTO\\nCOCHE GRATIS $32K" o "OCULTA EN LEONIDA\\nARMA LEGENDARIA"). PROHIBIDO hooks genéricos vacíos como "IMPRESIONANTE" o "GRÁFICOS TOP".
-5. "debate_question": Una pregunta binaria/directa sobre lo que se ve en el clip para disparar comentarios en los primeros 30 minutos.
+2. "viral_title": Título limpio, específico y natural en ESPAÑOL (NO todo en mayúsculas), máx 66 caracteres, con 1 emoji relevante y "#GTA6" opcional al final. PROHIBIDO repetir la plantilla robótica "Cómo conseguir este..." o "Dónde encontrar este..." en todos los vídeos: varía la apertura empezando por el NOMBRE EXACTO del objeto/arma/coche, la CIFRA o el SECRETO (ej. "El fusil M306 silenciado oculto en Leonida 🔫 #GTA6", "$1.000.000 en 60 segundos en GTA 6 💸 #GTA6", "El búnker militar secreto con tanque gratis en GTA 6 🛡️ #GTA6"). NUNCA pongas "#Shorts" ni "#SHORTS" en el título ni promesas falsas de "fecha confirmada".
+3. "summary": Un resumen directo y humano de 2-3 frases en español describiendo exactamente lo que ocurre en este clip (nombre real de la zona/objeto/mecánica y qué consigues). PROHIBIDO texto de relleno genérico repetitivo.
+4. "hook": Titular visual en ESPAÑOL de 2 líneas cortas separado por '\\n' (máx 18 chars por línea, en MAYÚSCULAS, SIN '¿' ni '?'). Pon SIEMPRE en la Línea 1 el OBJETO/CIFRA exacta y en la Línea 2 la LOCALIZACIÓN o RECOMPENSA clave (ej. "BÚNKER MILITAR\\nTANQUE GRATIS" o "FUSIL M306\\nOCULTO EN LEONIDA"). PROHIBIDO hooks genéricos vacíos como "IMPRESIONANTE" o "SECRETO GTA 6".
+5. "debate_question": Una pregunta polarizante binaria directa sobre la recompensa/método del clip para provocar debate real en comentarios los primeros 30 minutos (ej. "¿Lo usas o prefieres conseguir dinero legal? 👇", "¿Merece la pena ir hasta allí o pasas? 👇"). PROHIBIDO preguntar "¿Cuál es tu teoría?" en guías de coches/armas/dinero.
 6. "context_badge": Etiqueta editorial ultra-específica de 3 a 5 palabras (máx 38 chars, MAYÚSCULAS, palabras completas) que identifique la escena/tema exacto para un badge discreto (ej. "PS5 PRO • PERSECUCIÓN LEONIDA", "PRÓLOGO • PRISIÓN DE LUCIA", "RAGE 9 • FÍSICAS DEL AGUA"). PROHIBIDO usar genéricos como "INTRO DE GTA 6" o "GAMEPLAY REAL".
 
 7. "tiktok_caption": Frase corta, gancho completo y directa en español (máx 110 chars, sentence-case, NO todo mayúsculas, sin cortar frases a medias) optimizada para TikTok. Sin hashtags aquí.
@@ -586,31 +586,22 @@ Devuelve tu respuesta EXACTAMENTE en este formato JSON (sin texto extra):
             pinned_comment = format_pinned_comment_clean(debate_question)
     except Exception as e:
         affiliate_block = ""
-        pinned_comment = f"🌴 💬 DEBATE GTA 6:\n{debate_question}\n👇 ¡Déjanos tu teoría en los comentarios!"
+        pinned_comment = f"{debate_question}" if debate_question else "¿Te funcionó o ya lo habían parcheado? Comenta abajo 👇"
 
     if is_short:
-        # Formato optimizado para YouTube Shorts: Reclamo directo, guía paso a paso, marca de canal y CTA masivo
-        short_summary = summary[:420].rsplit(".", 1)[0] + "." if len(summary) > 420 else summary
-        full_description = f"""📍 GUÍA & LOCALIZACIÓN EXACTA [GTA 6]:
-{short_summary}
+        # Descripción humana, limpia y variada (sin bloque plantilla idéntico anti-spam), con atribución Fair Use obligatoria
+        short_summary = summary[:380].rsplit(".", 1)[0] + "." if len(summary) > 380 else summary
+        full_description = f"""{short_summary}
 
-🔑 MÉTODO & PASOS:
-1️⃣ Dirígete al punto exacto mostrado en el mapa.
-2️⃣ Sigue las indicaciones del clip para desbloquearlo.
-3️⃣ Guarda este Short para consultarlo en tu partida.
+💬 {debate_question}
 
-🔔 SÍGUENOS en @GTAVIHubExtra para una nueva guía y secreto de GTA 6 cada día.
-🌐 TikTok, IG & X ➔ @gtavihubextra 🌴
-
-💬 {to_unicode_bold("DEBATE:")} {debate_question}
-
-📌 Creador / Fuente: {creator_clean}
+POR: @{creator_clean.replace(' ', '')} ({creator_clean})
 🔗 Original: {original_url}
 
-⚖️ Fair Use (Art. 107 Copyright Act) con fines educativos y de guía para la comunidad.
-📩 Contacto: {BUSINESS_EMAIL}
+⚖️ Fair Use (Art. 107 Copyright Act) — resumen y guía en español para la comunidad.
+📩 {BUSINESS_EMAIL}
 
-#GTA6 #GTA6Guias #GTA6Secretos #GTAVI #Shorts #GTAVIHubExtra
+#GTA6 #GTAVI #Shorts
 """
     else:
         full_description = f"""🎮 GUÍA COMPLETA & LOCALIZACIÓN SECRETA — GTA 6

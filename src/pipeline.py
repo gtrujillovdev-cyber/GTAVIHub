@@ -343,6 +343,12 @@ def process_single_video(
     # 1. Descarga limpia (con Compilador Multi-Beat automático para guías largas 16:9 >= 90s)
     res_label = "4K UHD" if ENABLE_4K_SHORTS else "1080p"
     report_stage(f"📥 [1/5] Descargando vídeo y pistas originales ({res_label})...")
+    experiment_cohort = "A_motion_24s_polarizing"
+    try:
+        from .performance_tracker import assign_next_experiment_cohort
+        experiment_cohort = assign_next_experiment_cohort()
+    except Exception:
+        pass
     multi_beat_active = False
     mb_pkg = None
     _mb_plan = None
@@ -351,7 +357,9 @@ def process_single_video(
             from .ai_selector import is_location_reward_guide
             if is_location_reward_guide(original_title or "") or "/shorts/" not in (url or "").lower():
                 from .guide_story_compiler import build_multi_beat_guide_package_from_url, VisualComplianceRejectedError
-                mb_pkg = build_multi_beat_guide_package_from_url(url, video_id, TEMP_DIR)
+                mb_pkg = build_multi_beat_guide_package_from_url(
+                    url, video_id, TEMP_DIR, duration_cohort=experiment_cohort
+                )
         except VisualComplianceRejectedError as vis_err:
             print(f"[✗ Pipeline ABORT] Rechazado en origen por Escudo Visual ({video_id}): {vis_err}")
             try:
@@ -870,9 +878,12 @@ def process_single_video(
         effective_dub_audio = stems_audio_path
         print("[Stem Separator] Audio con musica atenuada pasado directamente al render (sin mux intermedio).")
 
-    # Generar portada Caspahz ANTES del render para inyectarla en Frame 0 (0.35s) dentro del MISMO pase FFmpeg
+    # Generar portada 9:16 full-bleed (miniatura YouTube API + variante Frame 0 exclusiva para TikTok grid 3:4).
+    # El MP4 principal de YouTube Shorts arranca en 0.00s con gameplay en movimiento real (YOUTUBE_FRAME0_COVER_SEC=0.0)
+    # para no destruir el Stayed-to-Watch con un congelado estático inicial.
     caspahz_cover_path = None
     caspahz_cover_ready = False
+    yt_cover_sec = float(os.getenv("YOUTUBE_FRAME0_COVER_SEC", "0.0") or "0.0")
     if is_short and video_path and video_path.exists():
         try:
             from .thumbnail_generator import render_caspahz_cover_image
@@ -884,6 +895,7 @@ def process_single_video(
                 clean_source_video=video_path,
                 cover_line1_override=(_mb_plan or {}).get("cover_line1", "") if isinstance(_mb_plan, dict) else "",
                 cover_line2_override=(_mb_plan or {}).get("cover_line2", "") if isinstance(_mb_plan, dict) else "",
+                force_vertical=True,
             )
             if cover_res and cover_res.exists():
                 caspahz_cover_path = cover_res
@@ -904,8 +916,8 @@ def process_single_video(
         context_badge=metadata.get("context_badge", ""),
         cached_dimensions=(width, height),
         caspahz_style=is_caspahz_guide,
-        cover_image_path=caspahz_cover_path,
-        cover_duration_sec=0.35,
+        cover_image_path=caspahz_cover_path if yt_cover_sec > 0.0 else None,
+        cover_duration_sec=yt_cover_sec,
     )
 
     if not success_render or not output_path.exists():
@@ -1090,7 +1102,9 @@ def process_single_video(
                 "mode": mode,
                 "source_type": "16:9_multibeat" if multi_beat_active else "native_short",
                 "preset": target_preset,
-                "has_frame0_cover": bool(is_caspahz_guide),
+                "has_frame0_cover": bool(yt_cover_sec > 0.0),
+                "has_tiktok_frame0_cover": bool(caspahz_cover_ready),
+                "cohort": experiment_cohort,
                 "duration_sec": round(float(clip_dur_sec), 1) if clip_dur_sec else None,
             },
             is_short=is_short,
@@ -1246,7 +1260,9 @@ def process_single_video(
                 target_channel="extra",
                 source_type="16:9_multibeat" if multi_beat_active else "native_short",
                 preset=target_preset,
-                has_frame0_cover=bool(is_caspahz_guide),
+                has_frame0_cover=bool(yt_cover_sec > 0.0),
+                has_tiktok_frame0_cover=bool(caspahz_cover_ready),
+                cohort=experiment_cohort,
                 duration_sec=round(float(clip_dur_sec), 1) if clip_dur_sec else None,
                 topic=metadata.get("archetype") or None,
                 upload_channel="playwright" if tt_url else "youtube_api",

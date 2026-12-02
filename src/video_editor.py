@@ -1188,8 +1188,8 @@ def inject_first_frame_cover(video_path: Path, cover_image_path: Path, duration_
 
         if has_audio:
             filter_complex = (
-                f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps_val:.3f},format=yuv420p,setpts=PTS-STARTPTS[vc];"
+                f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height},setsar=1,fps={fps_val:.3f},format=yuv420p,setpts=PTS-STARTPTS[vc];"
                 f"[1:v]setsar=1,fps={fps_val:.3f},format=yuv420p,setpts=PTS-STARTPTS[vm];"
                 f"[2:a]atrim=duration={duration_sec:.3f},asetpts=PTS-STARTPTS,aresample=48000[ac];"
                 f"[1:a]asetpts=PTS-STARTPTS,aresample=48000[am];"
@@ -1199,17 +1199,17 @@ def inject_first_frame_cover(video_path: Path, cover_image_path: Path, duration_
                 "ffmpeg", "-y", "-threads", threads,
                 "-loop", "1", "-t", f"{duration_sec:.2f}", "-i", str(cover_image_path),
                 "-i", str(video_path),
-                "-f", "lavfi", "-t", f"{duration_sec:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+                "-f", "lavfi", "-t", f"{duration_sec:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
                 "-filter_complex", filter_complex,
                 "-map", "[vout]", "-map", "[aout]",
                 "-c:v", vcodec, "-b:v", FFMPEG_BITRATE, "-maxrate", FFMPEG_MAXRATE, "-bufsize", FFMPEG_BUFSIZE,
-                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "48000", "-b:a", "192k",
                 "-movflags", "+faststart", str(tmp_out)
             ]
         else:
             filter_complex = (
-                f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps_val:.3f},format=yuv420p[vc];"
+                f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height},setsar=1,fps={fps_val:.3f},format=yuv420p[vc];"
                 f"[1:v]setsar=1,fps={fps_val:.3f},format=yuv420p[vm];"
                 f"[vc][vm]concat=n=2:v=1:a=0[vout]"
             )
@@ -1236,6 +1236,33 @@ def inject_first_frame_cover(video_path: Path, cover_image_path: Path, duration_
     return False
 
 
+def build_tiktok_cover_variant(
+    video_path: Path,
+    cover_image_path: Optional[Path],
+    duration_sec: float = 0.35,
+) -> Optional[Path]:
+    """
+    Crea una copia temporal en TEMP_DIR con la portada Caspahz 9:16 full-bleed en Frame 0 (`duration_sec`)
+    EXCLUSIVA para TikTok (grid 3:4), preservando el MP4 principal de YouTube Shorts con movimiento real desde 0.00s.
+    El llamador es responsable de eliminar el archivo temporal tras la subida.
+    """
+    if not video_path or not Path(video_path).exists():
+        return None
+    if not cover_image_path or not Path(cover_image_path).exists() or duration_sec <= 0.0:
+        return None
+    try:
+        import shutil
+        TEMP_DIR.mkdir(parents=True, exist_ok=True)
+        variant_path = TEMP_DIR / f"{Path(video_path).stem}_tiktok_f0_{os.getpid()}.mp4"
+        shutil.copy2(str(video_path), str(variant_path))
+        if inject_first_frame_cover(variant_path, Path(cover_image_path), duration_sec=duration_sec):
+            return variant_path
+        variant_path.unlink(missing_ok=True)
+    except Exception as e:
+        print(f"[TikTok Cover Variant] Aviso no bloqueante: {e}")
+    return None
+
+
 def render_final_video(
     input_video: Path,
     output_video: Path,
@@ -1250,7 +1277,7 @@ def render_final_video(
     cached_dimensions: Optional[Tuple[int, int]] = None,
     caspahz_style: bool = False,
     cover_image_path: Optional[Path] = None,
-    cover_duration_sec: float = 0.35,
+    cover_duration_sec: float = 0.0,
 ) -> bool:
     """
     Ensamblaje viral definitivo con KARAOKE GLOW, GANCHO SUPERIOR (0-2.5s) y ENCUADRE INTELIGENTE:
@@ -1322,17 +1349,29 @@ def render_final_video(
             sub_y = str(int(1260 * scale_factor))
             print(f"[*] Modo Formato FIT 16:9 Completo (sin recorte lateral): {fg_w}x{fg_h} @ y={fg_y} con Velvet Canvas.")
         elif effective_preset == "D":
-            # Formato D Alpha (89.1% cobertura Edge-to-Bottom):
-            # Anclado abajo sin franja borrosa inferior, cabecera editorial limpia arriba.
-            fg_w = canvas_w
-            fg_h = int(1710 * scale_factor)
-            fg_y = int(210 * scale_factor)
-            fg_bottom = canvas_h
-            is_cinema_layout = True
-            hook_y_expr = str(int(175 * scale_factor))
-            ret_y_expr = str(int(175 * scale_factor))
-            sub_y = str(int(1260 * scale_factor))
-            print(f"[*] Modo Formato D Pro-Cinema (89.1% cobertura Edge-to-Bottom): {fg_w}x{fg_h} @ y={fg_y} ({canvas_w}x{canvas_h}).")
+            if caspahz_style:
+                # Modo Caspahz Full-Bleed 100% 9:16: sin franja negra superior vacía al no haber titular cambiante.
+                fg_w = canvas_w
+                fg_h = canvas_h
+                fg_y = 0
+                fg_bottom = canvas_h
+                is_cinema_layout = False
+                hook_y_expr = str(int(175 * scale_factor))
+                ret_y_expr = str(int(175 * scale_factor))
+                sub_y = str(int(1260 * scale_factor))
+                print(f"[*] Modo Formato D Caspahz Full-Bleed (100% pantalla 9:16, cero franjas negras): {fg_w}x{fg_h}.")
+            else:
+                # Formato D Alpha (89.1% cobertura Edge-to-Bottom):
+                # Anclado abajo sin franja borrosa inferior, cabecera editorial limpia arriba.
+                fg_w = canvas_w
+                fg_h = int(1710 * scale_factor)
+                fg_y = int(210 * scale_factor)
+                fg_bottom = canvas_h
+                is_cinema_layout = True
+                hook_y_expr = str(int(175 * scale_factor))
+                ret_y_expr = str(int(175 * scale_factor))
+                sub_y = str(int(1260 * scale_factor))
+                print(f"[*] Modo Formato D Pro-Cinema (89.1% cobertura Edge-to-Bottom): {fg_w}x{fg_h} @ y={fg_y} ({canvas_w}x{canvas_h}).")
         else:
             # Formato C (Smart Frame Inmersivo 4:5, 70.3% de cobertura):
             # Centrado con Ambient Canvas (2.2x más área visual que FIT).
@@ -1573,10 +1612,10 @@ def render_final_video(
     if sfx_idx is not None:
         audio_filter += (
             f";[{sfx_idx}:a]volume=0.16[sfx_hook];"
-            f"[a_mix][sfx_hook]amix=inputs=2:duration=first:normalize=false,loudnorm=I=-14:LRA=7:TP=-1.5[aout]"
+            f"[a_mix][sfx_hook]amix=inputs=2:duration=first:normalize=false,loudnorm=I=-14:LRA=7:TP=-1.5,aresample=48000[aout]"
         )
     else:
-        audio_filter += ";[a_mix]loudnorm=I=-14:LRA=7:TP=-1.5[aout]"
+        audio_filter += ";[a_mix]loudnorm=I=-14:LRA=7:TP=-1.5,aresample=48000[aout]"
 
     # Viñeta discreta
     cmd.extend(["-i", str(vignette_png)])
@@ -1618,9 +1657,10 @@ def render_final_video(
         watermark_idx = input_idx
         input_idx += 1
 
-    # Portada Frame 0 opcional (integrada en el mismo pase FFmpeg -> cero recodificaciones extra)
+    # Portada Frame 0 opcional (solo si cover_duration_sec > 0; en YouTube Shorts default=0.0s para movimiento real en 0.00s)
     cover_idx = None
-    if cover_image_path and Path(cover_image_path).exists():
+    _cov_dur_req = float(cover_duration_sec or 0.0)
+    if _cov_dur_req > 0.0 and cover_image_path and Path(cover_image_path).exists():
         cmd.extend(["-i", str(cover_image_path)])
         cover_idx = input_idx
         input_idx += 1
@@ -1638,11 +1678,12 @@ def render_final_video(
     try:
         from PIL import ImageStat
         luma_vals = []
+        _probe_dur = max(1.0, float(v_dur or 10.0))
         for ratio in (0.20, 0.50, 0.80):
-            ts_l = max(0.2, duration * ratio)
+            ts_l = max(0.2, _probe_dur * ratio)
             tmp_l = TEMP_DIR / f"_luma_{os.getpid()}_{int(ratio * 100)}.jpg"
             r_l = subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ts_l:.2f}", "-i", str(video_path),
+                ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ts_l:.2f}", "-i", str(input_video),
                  "-frames:v", "1", "-vf", "scale=120:-2", str(tmp_l)],
                 capture_output=True, timeout=6
             )
@@ -1776,12 +1817,12 @@ def render_final_video(
         )
         current_v = "v_pbar"
 
-    # E2) Portada Frame 0 (0.35s = ~10 fotogramas @ 30fps) para que TikTok y YouTube capturen la portada en el grid 3:4
+    # E2) Portada Frame 0 opcional (solo si cover_duration_sec > 0; full-bleed increase+crop sin bandas negras jamás)
     if cover_idx is not None:
-        cov_dur = max(0.04, min(0.50, float(cover_duration_sec or 0.35)))
+        cov_dur = max(0.04, min(0.50, _cov_dur_req))
         filter_chains.append(
-            f"[{cover_idx}:v]scale={canvas_w}:{canvas_h}:force_original_aspect_ratio=decrease,"
-            f"pad={canvas_w}:{canvas_h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=rgba[v_cov]"
+            f"[{cover_idx}:v]scale={canvas_w}:{canvas_h}:force_original_aspect_ratio=increase,"
+            f"crop={canvas_w}:{canvas_h},setsar=1,format=rgba[v_cov]"
         )
         filter_chains.append(f"[{current_v}][v_cov]overlay=0:0:enable='lt(t,{cov_dur:.2f})'[v_covered]")
         current_v = "v_covered"
@@ -1819,9 +1860,9 @@ def render_final_video(
     ])
 
     if audio_filter:
-        cmd.extend(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"])
+        cmd.extend(["-map", "[aout]", "-c:a", "aac", "-ar", "48000", "-b:a", "192k"])
     else:
-        cmd.extend(["-map", "0:a?", "-c:a", "aac", "-b:a", "192k"])
+        cmd.extend(["-map", "0:a?", "-c:a", "aac", "-ar", "48000", "-b:a", "192k"])
 
     cmd.append(str(output_video))
 

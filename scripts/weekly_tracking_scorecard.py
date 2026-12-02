@@ -27,7 +27,10 @@ from src.performance_tracker import (
     detect_and_apply_winning_angles,
     format_weekly_scorecard_telegram,
     generate_weekly_scorecard,
+    recalibrate_scoring_weights,
+    sanitize_performance_records,
     sync_live_channel_metrics,
+    sync_youtube_analytics_retention,
 )
 
 
@@ -39,10 +42,25 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
+        san = sanitize_performance_records(save=not args.dry_run)
+        print(
+            f"[Tracking] Saneado registros: {san['before']}->{san['after']} "
+            f"(dups={san['merged_dups']}, stubs={san['stubs_removed']}, inv_yt={san['invalid_yt_fixed']}, src={san['source_fixed']})."
+        )
+    except Exception as exc:
+        print(f"[Tracking] Aviso en saneado: {exc}")
+
+    try:
         synced = sync_live_channel_metrics(limit=30)
         print(f"[Tracking] YouTube live sync: {len(synced)} vídeos actualizados.")
     except Exception as exc:
         print(f"[Tracking] Aviso en YouTube live sync: {exc}")
+
+    try:
+        yta = sync_youtube_analytics_retention(limit=30)
+        print(f"[Tracking] YouTube Analytics v2: ok={yta.get('ok')} updated={yta.get('updated', 0)}")
+    except Exception as exc:
+        print(f"[Tracking] Aviso en YouTube Analytics v2: {exc}")
 
     try:
         from src.learning_engine import sync_tiktok_insights_to_playbook
@@ -53,8 +71,9 @@ def main() -> int:
     if not args.dry_run:
         try:
             detect_and_apply_winning_angles(limit=20)
+            recalibrate_scoring_weights()
         except Exception as exc:
-            print(f"[Tracking] Aviso en winning angles: {exc}")
+            print(f"[Tracking] Aviso en winning angles/recalibración: {exc}")
 
     scorecard = generate_weekly_scorecard(days=args.days, update_playbook=not args.dry_run)
     text = format_weekly_scorecard_telegram(scorecard)

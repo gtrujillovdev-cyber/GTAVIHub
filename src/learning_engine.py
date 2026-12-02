@@ -439,7 +439,12 @@ def sync_tiktok_insights_to_playbook(username: str = "gtavihubextra", force: boo
     winners = [v for v in scored if v["views"] >= 600][:4]
     losers = [v for v in scored if v["views"] < 150]
 
-    stopwords = {"gta", "6", "vi", "en", "de", "la", "el", "y", "a", "los", "las", "que", "con", "por", "para", "del", "qué", "te", "es", "lo", "más"}
+    stopwords = {
+        "gta", "6", "vi", "en", "de", "la", "el", "y", "a", "los", "las", "que", "con", "por", "para",
+        "del", "qué", "te", "es", "lo", "más", "como", "cómo", "este", "esta", "estos", "estas",
+        "consigue", "conseguir", "encontrar", "coche", "coches", "gratis", "guía", "guia", "arma",
+        "dinero", "secreto", "oculto", "oculta", "dónde", "donde", "mejor", "nuevo", "nueva", "sufici",
+    }
     win_kws: List[str] = []
     for w in winners:
         clean = re.sub(r"[^\wáéíóúñü\s]", " ", (w.get("title") or "").lower())

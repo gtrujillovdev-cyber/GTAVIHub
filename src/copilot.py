@@ -286,6 +286,9 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
         print(f"[Co-Pilot] ⚠️ Ninguna plataforma confirmó publicación para {video_id}. Marcando como '{new_status}'.")
         try:
             data["status"] = new_status
+            if deferred_by_cooldown:
+                # Evitar bucle de reintentos cada 60s durante el cooldown
+                data["retry_after"] = time.time() + 15 * 60
             (PENDING_DIR / f"{video_id}.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         except Exception:
             pass
@@ -326,7 +329,9 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
                 is_short=bool(data.get("is_short", True)),
                 source_type=data.get("source_type") or (metadata or {}).get("source_type") or ("native_short" if data.get("is_short") else "16:9_multibeat"),
                 preset=data.get("preset") or (metadata or {}).get("preset") or "D_89%",
-                has_frame0_cover=bool(data.get("has_frame0_cover", (metadata or {}).get("has_frame0_cover", True))),
+                has_frame0_cover=bool(data.get("has_frame0_cover", (metadata or {}).get("has_frame0_cover", False))),
+                has_tiktok_frame0_cover=bool(data.get("has_tiktok_frame0_cover", (metadata or {}).get("has_tiktok_frame0_cover", True))),
+                cohort=data.get("cohort") or (metadata or {}).get("cohort"),
                 duration_sec=data.get("duration_sec") or (metadata or {}).get("duration_sec"),
                 topic=(metadata or {}).get("archetype") or None,
                 upload_channel="playwright" if tt_url else "youtube_api",
@@ -334,12 +339,42 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
         except Exception as e:
             print(f"[Co-Pilot] Aviso registrando telemetría: {e}")
 
-    # Limpieza
-    if uploaded_yt_id and not keep_local_video:
+    # Si YouTube publicó pero TikTok quedó aplazado por cooldown, retener el staging SOLO para TikTok (máx 6h)
+    tiktok_deferred = bool(
+        publish_all
+        and isinstance(multiplatform_results, dict)
+        and "cooldown" in str(multiplatform_results.get("tiktok") or "").lower()
+        and video_path.exists()
+    )
+    staged_file = PENDING_DIR / f"{video_id}.json"
+    if tiktok_deferred:
+        try:
+            staged_age_h = (datetime.now() - datetime.fromisoformat(data.get("staged_at", datetime.now().isoformat()))).total_seconds() / 3600.0
+        except Exception:
+            staged_age_h = 0.0
+        if staged_age_h < 6.0:
+            data["status"] = "staged_copilot"
+            data["retry_after"] = time.time() + 25 * 60
+            meta_copy = dict(metadata or {})
+            meta_copy["allowed_platforms"] = ["tiktok"]
+            data["metadata"] = meta_copy
+            try:
+                staged_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+                print(f"[Co-Pilot] ⏳ YouTube publicado; reteniendo MP4 para reintento diferido de TikTok en 25 min ({video_id}).")
+            except Exception:
+                pass
+            return {
+                "video_id": video_id,
+                "title": metadata.get("title", data.get("original_title")),
+                "youtube_url": yt_url,
+                "multiplatform": multiplatform_results,
+            }
+
+    # Limpieza (cuando ya publicaron todas las plataformas elegibles o expiró la ventana diferida)
+    if (uploaded_yt_id or has_published_any) and not keep_local_video:
         clean_uploaded_video_file(video_path)
 
     # Eliminar staging
-    staged_file = PENDING_DIR / f"{video_id}.json"
     if staged_file.exists():
         staged_file.unlink()
 
@@ -404,6 +439,9 @@ def check_and_auto_approve_expired_videos(timeout_minutes: int = COPILOT_AUTO_AP
     now = datetime.now()
     for item in pending:
         if item.get("status") == "publishing":
+            continue
+        retry_after = float(item.get("retry_after") or 0.0)
+        if retry_after > time.time():
             continue
         vid_id = item.get("video_id")
         staged_str = item.get("staged_at")

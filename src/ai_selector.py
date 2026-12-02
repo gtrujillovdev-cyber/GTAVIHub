@@ -49,9 +49,33 @@ _REWARD_ACTION_CUES = (
 )
 
 
+_BORING_MICRO_COLLECTIBLE_CUES = (
+    "swim challenge", "run challenge", "jump challenge", "drone race", "drone races",
+    "time trial", "time trials", "par time", "par times", "race challenge",
+    "gold medal", "gold medals", "flamingo", "flamingos", "missing tourist",
+    "missing tourists", "all collectibles", "all 100", "all 50", "trophy guide",
+    "achievement guide", "stunt jump", "stunt jumps", "strangers and freaks",
+)
+_HIGH_DEMAND_POST_LAUNCH_CUES = (
+    "million", "$1,000,000", "$500,000", "$200,000", "insanely rich", "money glitch",
+    "money method", "money spot", "fast money", "heist", "rob ", "fleeca", "bank",
+    "legendary", "silenced", "sniper", "best weapon", "military base", "bunker",
+    "tank", "fastest car", "rare car", "secret mechanic", "don't finish chapter",
+    "before you", "you missed", "hidden mechanic", "dinero rápido", "arma legendaria",
+)
+
+
+def is_boring_micro_collectible(title: str) -> bool:
+    """Detecta retos de trofeos/micro-coleccionables sin demanda masiva (flamencos, swim/run challenge, drone races)."""
+    tl = f" {(title or '').lower()} "
+    return any(k in tl for k in _BORING_MICRO_COLLECTIBLE_CUES)
+
+
 def is_location_reward_guide(title: str) -> bool:
     """Detecta el formato ganador: localización concreta + acción/recompensa (dinero, coche, arma, secreto)."""
     tl = f" {(title or '').lower()} "
+    if is_boring_micro_collectible(tl):
+        return False
     has_loc = any(k in tl for k in _LOCATION_CUES)
     has_reward = any(k in tl for k in _REWARD_ACTION_CUES)
     has_quantified_action = (
@@ -66,17 +90,24 @@ def is_location_reward_guide(title: str) -> bool:
 
 
 def _visual_appeal_adjustment(item: Dict[str, Any]) -> float:
-    """Ajuste editorial simplificado: 3 factores — tipo de contenido, duración y penalizaciones."""
+    """Ajuste editorial simplificado: tipo de contenido, demanda post-estreno, anti-trofeos aburridos y duración."""
     delta = 0.0
     tl = f" {(item.get('title') or '').lower()} "
     dur = float(item.get("duration") or 0)
+    views = int(item.get("views") or 0)
+    vph = float(item.get("views_per_hour") or 0)
 
-    # 1. TIPO DE CONTENIDO (el factor dominante: guías de localización + recompensa primero)
+    # 0. Cortafuegos anti micro-coleccionables / retos de trofeo sin demanda (ej. PowerPyx Swim/Run/Flamingo/Drone)
+    if is_boring_micro_collectible(tl):
+        delta -= 65.0
+
+    # 1. TIPO DE CONTENIDO (el factor dominante: guías de alta demanda post-estreno primero)
     is_location_guide = is_location_reward_guide(tl)
+    is_high_demand = any(k in tl for k in _HIGH_DEMAND_POST_LAUNCH_CUES)
     is_tips = any(k in tl for k in (
         "how to", "where to", "guide", "tip", "trick", "secret", "easter egg",
         "hidden", "location", "weapon", "money", "glitch", "find", "rare",
-        "legendary", "unlock", "spot", "bunker", "trophy", "achievement",
+        "legendary", "unlock", "spot", "bunker",
         "guia", "guía", "secreto", "truco", "arma", "dinero", "encontrar",
     ))
     is_junk = any(k in tl for k in (
@@ -89,12 +120,22 @@ def _visual_appeal_adjustment(item: Dict[str, Any]) -> float:
     is_pure_physics = any(k in tl for k in ("physics", "físicas", "fisicas", "water physics", "car damage"))
     if is_location_guide:
         delta += 55.0
-    elif is_tips:
+    elif is_tips and not is_boring_micro_collectible(tl):
         delta += 35.0
+    if is_high_demand:
+        delta += 24.0
     if is_junk and not is_location_guide:
         delta -= 60.0
     elif is_pure_physics and not is_location_guide:
         delta -= 25.0
+
+    # 1b. Señal de demanda real: evitar que subidas recién salidas con <3K vistas y <500 vph ganen a guías de 30K-700K
+    if views >= 50000 or vph >= 1200:
+        delta += 18.0
+    elif views >= 15000 or vph >= 600:
+        delta += 10.0
+    elif 0 < views < 3000 and vph < 450 and not is_high_demand:
+        delta -= 22.0
 
     # 2. DURACIÓN: con Multi-Beat activo, priorizar guías largas 16:9 (>=90s) sobre Shorts ya editados de terceros
     if os.getenv("GUIDE_MULTI_BEAT_ENABLED", "true").lower() in ("true", "1", "yes"):

@@ -15,6 +15,10 @@ from typing import Dict, Any, List, Optional
 from .config import DATA_DIR
 
 PERF_FILE = DATA_DIR / "performance_records.json"
+EXPERIMENT_COHORTS = (
+    "A_motion_24s_polarizing",
+    "B_motion_15s_save_cta",
+)
 SNAPSHOT_WINDOWS = (
     ("1h", 0.9),
     ("6h", 5.5),
@@ -22,6 +26,44 @@ SNAPSHOT_WINDOWS = (
     ("48h", 47.0),
     ("7d", 167.0),
 )
+
+
+def assign_next_experiment_cohort(days: int = 7) -> str:
+    """
+    Alterna de forma determinista las 2 cohortes del experimento A/B de 7 días
+    (máximo 2 variables: duración + CTA de cierre, manteniendo 0.0s movimiento en YT):
+      - A_motion_24s_polarizing: 22-34s arco completo + pregunta polarizante en cierre/comentario.
+      - B_motion_15s_save_cta:   13-16s rápido + CTA orientado a guardados.
+    """
+    override = (os.getenv("EXPERIMENT_COHORT_OVERRIDE", "") or "").strip()
+    if override in EXPERIMENT_COHORTS:
+        return override
+    records = _load_records()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))
+    counts = {c: 0 for c in EXPERIMENT_COHORTS}
+    last_cohort = None
+    for r in records:
+        exp = r.get("experiment") or {}
+        coh = exp.get("cohort")
+        if coh not in counts:
+            continue
+        pub = r.get("published_at") or ""
+        if pub:
+            try:
+                dt = datetime.fromisoformat(pub.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.astimezone()
+                if dt.astimezone(timezone.utc) < cutoff:
+                    continue
+            except Exception:
+                pass
+        counts[coh] += 1
+        last_cohort = coh
+    if counts[EXPERIMENT_COHORTS[0]] <= counts[EXPERIMENT_COHORTS[1]]:
+        if counts[EXPERIMENT_COHORTS[0]] < counts[EXPERIMENT_COHORTS[1]]:
+            return EXPERIMENT_COHORTS[0]
+        return EXPERIMENT_COHORTS[1] if last_cohort == EXPERIMENT_COHORTS[0] else EXPERIMENT_COHORTS[0]
+    return EXPERIMENT_COHORTS[1]
 
 
 def _default_snapshots() -> Dict[str, Any]:
@@ -130,6 +172,10 @@ def record_published_video(
                 exp["duration_sec"] = dur_sec
             if kwargs.get("upload_channel") and not exp.get("upload_channel"):
                 exp["upload_channel"] = kwargs["upload_channel"]
+            if kwargs.get("cohort") and not exp.get("cohort"):
+                exp["cohort"] = kwargs["cohort"]
+            if "has_tiktok_frame0_cover" in kwargs and "has_tiktok_frame0_cover" not in exp:
+                exp["has_tiktok_frame0_cover"] = bool(kwargs["has_tiktok_frame0_cover"])
             snaps = existing.setdefault("snapshots", _default_snapshots())
             for k, _ in SNAPSHOT_WINDOWS:
                 snaps.setdefault(k, None)
@@ -140,7 +186,9 @@ def record_published_video(
     experiment = {
         "source_type": kwargs.get("source_type") or ("native_short" if is_short else "16:9_multibeat"),
         "preset": kwargs.get("preset") or "D_89%",
-        "has_frame0_cover": bool(kwargs.get("has_frame0_cover", True)),
+        "has_frame0_cover": bool(kwargs.get("has_frame0_cover", False)),
+        "has_tiktok_frame0_cover": bool(kwargs.get("has_tiktok_frame0_cover", True)),
+        "cohort": kwargs.get("cohort") or assign_next_experiment_cohort(),
         "duration_sec": dur_sec,
         "topic": kwargs.get("topic") or classify_clip_angle(title),
         "publish_slot": kwargs.get("publish_slot") or now_dt.strftime("%H:%M"),
@@ -505,10 +553,10 @@ def sync_live_channel_metrics(limit: int = 12) -> List[Dict[str, Any]]:
                 "likes_24h": None,
                 "comments_24h": None,
                 "experiment": {
-                    "source_type": "unknown",
+                    "source_type": "native_short" if (v.get("duration_sec") is None or float(v.get("duration_sec") or 0) <= 65) else "16:9_multibeat",
                     "preset": "D_89%",
-                    "has_frame0_cover": True,
-                    "duration_sec": None,
+                    "has_frame0_cover": False,
+                    "duration_sec": v.get("duration_sec"),
                     "topic": angle,
                     "publish_slot": (pub_raw[11:16] if len(pub_raw) >= 16 else now_local.strftime("%H:%M")),
                 },
@@ -665,28 +713,201 @@ def detect_and_apply_winning_angles(limit: int = 12) -> Dict[str, Any]:
     }
 
 
-def detect_outliers(min_records: int = 6) -> Dict[str, Any]:
+def _looks_spanish_title(title: str) -> bool:
+    t = f" {(title or '').lower()} "
+    return any(tok in t for tok in (" cómo ", " como ", " dónde ", " donde ", " gratis", " oculto", " oculta", " secreto", " coche", " arma", " dinero", " en gta", " de gta", " las ", " los ", " este ", " esta ", "#gta6"))
+
+
+def sanitize_performance_records(save: bool = True) -> Dict[str, Any]:
     """
-    Detecta outliers positivos y negativos en el rendimiento real del canal.
-    Un outlier positivo tiene >2x la mediana de vistas; uno negativo <0.3x.
-    Retorna patrones accionables para recalibrar el scoring.
+    Sanea data/performance_records.json eliminando datos sucios que corrompen el bucle cerrado:
+    1. Purga youtube_video_id inválidos (ej. 'Omitido por límite diario').
+    2. Fusiona registros duplicados por youtube_video_id (conservando título ES, retención, TikTok y snapshots).
+    3. Elimina stubs huérfanos antiguos sin youtube_video_id ni vistas en YT/TT.
+    4. Rellena source_type='unknown'/faltante y normaliza angle/topic.
     """
     records = _load_records()
-    with_metrics = [r for r in records if r.get("views_24h") is not None and r["views_24h"] > 0]
+    before_count = len(records)
+    invalid_yt_fixed = 0
+    stubs_removed = 0
+    merged_dups = 0
+    source_fixed = 0
+
+    by_yt: Dict[str, Dict[str, Any]] = {}
+    cleaned: List[Dict[str, Any]] = []
+
+    def _merge_into(base: Dict[str, Any], extra: Dict[str, Any]) -> None:
+        # Preferir título en español normalizado sobre título crudo en inglés
+        t_base = base.get("title") or ""
+        t_ext = extra.get("title") or ""
+        if t_ext and _looks_spanish_title(t_ext) and not _looks_spanish_title(t_base):
+            if t_base and not base.get("original_title"):
+                base["original_title"] = t_base
+            base["title"] = t_ext
+        elif t_ext and not t_base:
+            base["title"] = t_ext
+        if extra.get("original_title") and not base.get("original_title"):
+            base["original_title"] = extra["original_title"]
+
+        for num_k in ("views_live", "views_24h", "likes_live", "likes_24h", "comments_live", "comments_24h", "tiktok_views", "tiktok_likes", "tiktok_comments", "tiktok_saves", "shares_live", "subscribers_gained"):
+            ev = extra.get(num_k)
+            bv = base.get(num_k)
+            if ev is not None and (bv is None or float(ev) > float(bv)):
+                base[num_k] = ev
+        for opt_k in ("avg_view_percentage", "avg_view_duration_sec", "analytics_synced_at", "tiktok_url", "tiktok_video_id", "x_url", "youtube_url", "metrics_fetched_at", "last_live_sync_at"):
+            if extra.get(opt_k) is not None and base.get(opt_k) is None:
+                base[opt_k] = extra[opt_k]
+
+        b_exp = base.setdefault("experiment", {})
+        e_exp = extra.get("experiment") or {}
+        for ek, ev in e_exp.items():
+            if ev is None:
+                continue
+            if ek == "source_type" and b_exp.get(ek) in (None, "", "unknown") and ev != "unknown":
+                b_exp[ek] = ev
+            elif b_exp.get(ek) is None:
+                b_exp[ek] = ev
+
+        b_snaps = base.setdefault("snapshots", _default_snapshots())
+        for sk, sv in (extra.get("snapshots") or {}).items():
+            if sv and not b_snaps.get(sk):
+                b_snaps[sk] = sv
+
+    for raw in records:
+        if not isinstance(raw, dict):
+            continue
+        r = dict(raw)
+        yid = r.get("youtube_video_id")
+        if yid and not _is_valid_yt_id(str(yid)):
+            extracted = _extract_youtube_id(str(r.get("youtube_url") or ""))
+            r["youtube_video_id"] = extracted or None
+            invalid_yt_fixed += 1
+        elif not yid and r.get("youtube_url"):
+            extracted = _extract_youtube_id(str(r.get("youtube_url") or ""))
+            if extracted:
+                r["youtube_video_id"] = extracted
+
+        has_any_metric = any(
+            r.get(k) is not None
+            for k in ("views_live", "views_24h", "tiktok_views", "avg_view_percentage")
+        )
+        if not r.get("youtube_video_id") and not has_any_metric:
+            stubs_removed += 1
+            continue
+
+        exp = r.setdefault("experiment", {})
+        if exp.get("source_type") in (None, "", "unknown"):
+            exp["source_type"] = "native_short" if r.get("is_short", True) else "16:9_multibeat"
+            source_fixed += 1
+        if not r.get("angle") or r.get("angle") == "MISSING":
+            r["angle"] = classify_clip_angle(r.get("title") or "")
+        if not exp.get("topic") or exp.get("topic") in ("filtracion_misterio", "gameplay_puro"):
+            exp["topic"] = r["angle"]
+
+        yid_clean = r.get("youtube_video_id")
+        if yid_clean:
+            if yid_clean in by_yt:
+                _merge_into(by_yt[yid_clean], r)
+                merged_dups += 1
+                continue
+            by_yt[yid_clean] = r
+        cleaned.append(r)
+
+    if save and (invalid_yt_fixed or stubs_removed or merged_dups or source_fixed):
+        _save_records(cleaned)
+
+    return {
+        "before": before_count,
+        "after": len(cleaned),
+        "invalid_yt_fixed": invalid_yt_fixed,
+        "stubs_removed": stubs_removed,
+        "merged_dups": merged_dups,
+        "source_fixed": source_fixed,
+    }
+
+
+def classify_distribution_vs_retention(rec: Dict[str, Any], p75_views: int = 350) -> str:
+    """
+    Distingue automáticamente si un clip falló por empaquetado/distribución, por gancho/ritmo
+    o si es un ganador escalable:
+      - ganador_escalable:  vistas >= max(500, p75) y retención >= 75% (o vistas >= 1000 sin dato AVP)
+      - fallo_distribucion: bajas vistas (< max(150, p75)) PERO retención >= 75%
+      - fallo_gancho_ritmo: retención < 50%
+      - en_observacion:     resto (tracción media o sin retención todavía)
+    """
+    eff_views = _effective_views(rec)
+    yt_views = int(rec.get("views_live") if rec.get("views_live") is not None else (rec.get("views_24h") or 0))
+    avp = rec.get("avg_view_percentage")
+    win_bar = max(500, int(p75_views or 0))
+    low_bar = max(150, int(p75_views or 0))
+
+    if avp is not None:
+        avp_f = float(avp)
+        if eff_views >= win_bar and avp_f >= 75.0:
+            return "ganador_escalable"
+        if avp_f >= 75.0 and (yt_views < low_bar or eff_views < low_bar):
+            return "fallo_distribucion"
+        if avp_f < 50.0:
+            return "fallo_gancho_ritmo"
+        return "en_observacion"
+    if eff_views >= max(1000, win_bar):
+        return "ganador_escalable"
+    return "en_observacion"
+
+
+def detect_outliers(min_records: int = 6) -> Dict[str, Any]:
+    """
+    Detecta outliers y evalúa cada ángulo por su rendimiento NETO (mediana + retención),
+    garantizando que ningún ángulo aparezca a la vez en winning_angles y losing_angles
+    y que clips con retención >= 75% (fallo de distribución) no marquen el tema como perdedor.
+    """
+    records = _load_records()
+    with_metrics = [
+        r for r in records
+        if (r.get("views_live") is not None or r.get("views_24h") is not None)
+        and int(r.get("views_live") if r.get("views_live") is not None else (r.get("views_24h") or 0)) > 0
+    ]
     if len(with_metrics) < min_records:
         return {"ok": False, "reason": f"Insuficientes registros con metricas ({len(with_metrics)}/{min_records})"}
 
-    views_list = sorted([r["views_24h"] for r in with_metrics])
+    def _yt_v(rec: Dict[str, Any]) -> int:
+        return int(rec.get("views_live") if rec.get("views_live") is not None else (rec.get("views_24h") or 0))
+
+    views_list = sorted(_yt_v(r) for r in with_metrics)
     median_views = views_list[len(views_list) // 2]
     if median_views <= 0:
         return {"ok": False, "reason": "Mediana de vistas es 0"}
 
-    positive_outliers = [r for r in with_metrics if r["views_24h"] > median_views * 2.0]
-    negative_outliers = [r for r in with_metrics if r["views_24h"] < median_views * 0.3]
+    positive_outliers = [r for r in with_metrics if _yt_v(r) > median_views * 2.0]
+    negative_outliers = [r for r in with_metrics if _yt_v(r) < median_views * 0.3]
 
-    # Extraer angulos ganadores y perdedores
-    pos_angles = [classify_clip_angle(r.get("title", "")) for r in positive_outliers]
-    neg_angles = [classify_clip_angle(r.get("title", "")) for r in negative_outliers]
+    # Evaluar por ángulo usando mediana neta y retención (cero contradicciones boost vs penalize)
+    by_angle: Dict[str, List[Dict[str, Any]]] = {}
+    for r in with_metrics:
+        ang = r.get("angle") or classify_clip_angle(r.get("title", ""))
+        by_angle.setdefault(ang, []).append(r)
+
+    winning_angles: List[str] = []
+    losing_angles: List[str] = []
+    for ang, grp in by_angle.items():
+        if ang == "gameplay_general":
+            continue
+        ang_views = sorted(_yt_v(x) for x in grp)
+        ang_median = ang_views[len(ang_views) // 2]
+        ang_max = max(ang_views)
+        avps = [float(x["avg_view_percentage"]) for x in grp if x.get("avg_view_percentage") is not None]
+        mean_avp = (sum(avps) / len(avps)) if avps else None
+
+        if ang_median > median_views * 1.5 or (ang_max >= 1000 and ang_median >= median_views):
+            winning_angles.append(ang)
+        elif len(grp) >= 2 and ang_median < median_views * 0.5 and ang_max < 500:
+            # Si la retención media es >= 75%, el problema es distribución/empaquetado, NO tema muerto
+            if mean_avp is None or mean_avp < 75.0:
+                losing_angles.append(ang)
+
+    # Invariante estricto: jamás solapar winning_angles y losing_angles
+    win_set = set(winning_angles)
+    losing_angles = [a for a in losing_angles if a not in win_set]
 
     return {
         "ok": True,
@@ -694,18 +915,17 @@ def detect_outliers(min_records: int = 6) -> Dict[str, Any]:
         "median_views": median_views,
         "positive_outliers": len(positive_outliers),
         "negative_outliers": len(negative_outliers),
-        "winning_angles": list(set(pos_angles)),
-        "losing_angles": list(set(neg_angles)),
-        "top_performer": max(with_metrics, key=lambda r: r["views_24h"]) if with_metrics else None,
-        "worst_performer": min(with_metrics, key=lambda r: r["views_24h"]) if with_metrics else None,
+        "winning_angles": winning_angles,
+        "losing_angles": losing_angles,
+        "top_performer": max(with_metrics, key=_yt_v) if with_metrics else None,
+        "worst_performer": min(with_metrics, key=_yt_v) if with_metrics else None,
     }
 
 
 def recalibrate_scoring_weights() -> Dict[str, Any]:
     """
-    Feedback Loop autonomo: analiza outliers y ajusta el playbook
-    para priorizar angulos ganadores y penalizar los perdedores.
-    Se invoca desde el ciclo de learning_engine o desde el scheduler.
+    Feedback Loop autonomo: analiza outliers por rendimiento neto y ajusta el playbook
+    garantizando cero contradicciones entre boosted_angles y penalized_angles.
     """
     from .config import ENABLE_FEEDBACK_LOOP
     if not ENABLE_FEEDBACK_LOOP:
@@ -715,8 +935,8 @@ def recalibrate_scoring_weights() -> Dict[str, Any]:
     if not analysis.get("ok"):
         return analysis
 
-    winning = analysis.get("winning_angles", [])
-    losing = analysis.get("losing_angles", [])
+    winning = list(analysis.get("winning_angles", []))
+    losing = [a for a in analysis.get("losing_angles", []) if a not in set(winning)]
     median = analysis.get("median_views", 0)
 
     if not winning and not losing:
@@ -730,15 +950,13 @@ def recalibrate_scoring_weights() -> Dict[str, Any]:
         fb["median_views_24h"] = median
         fb["total_records_analyzed"] = analysis["total_records"]
 
-        # Registrar angulos ganadores como boost y perdedores como penalizacion
-        if winning:
-            fb["boosted_angles"] = winning
-        if losing:
-            fb["penalized_angles"] = losing
+        # Reemplazar siempre ambas listas de forma mutuamente excluyente (nunca arrastrar contradicciones viejas)
+        fb["boosted_angles"] = winning
+        fb["penalized_angles"] = losing
 
         # Inyectar keywords de angulos ganadores en priority_keywords del playbook
         heur = pb.setdefault("active_heuristics", {})
-        existing_kws = heur.get("priority_keywords", [])
+        existing_kws = list(heur.get("priority_keywords", []))
         for angle in winning:
             angle_kws = list(ANGLE_CATALOG.get(angle, ()))[:5]
             for kw in angle_kws:
@@ -746,18 +964,20 @@ def recalibrate_scoring_weights() -> Dict[str, Any]:
                     existing_kws.append(kw)
         heur["priority_keywords"] = existing_kws[:15]
 
-        # Registrar en avoid_keywords los terminos de angulos perdedores (maximo 5)
-        if losing:
-            avoid = heur.get("avoid_keywords", [])
-            for angle in losing:
-                label = ANGLE_LABELS.get(angle, angle)
-                if label not in avoid:
-                    avoid.append(label)
-            heur["avoid_keywords"] = avoid[:8]
+        # Nunca meter palabras clave nucleares de guías en español dentro de avoid_keywords
+        protected_core = {
+            "cómo", "como", "consigue", "conseguir", "coche", "coches", "gratis",
+            "arma", "dinero", "secreto", "oculto", "oculta", "mapa", "leonida", "gta6",
+        }
+        cur_avoid = [
+            kw for kw in (heur.get("avoid_keywords") or [])
+            if str(kw).lower() not in protected_core and str(kw) not in ANGLE_LABELS.values()
+        ]
+        heur["avoid_keywords"] = cur_avoid[:8]
 
         save_viral_playbook(pb)
         action = f"boost={winning}, penalize={losing}"
-        print(f"[Feedback Loop] Recalibrado: {action} (mediana={median} vistas/24h)")
+        print(f"[Feedback Loop] Recalibrado: {action} (mediana={median} vistas)")
         return {"ok": True, "action": action, "median": median, "analysis": analysis}
 
     except Exception as e:
@@ -1089,7 +1309,18 @@ def compute_topic_and_experiment_diagnostics(days: int = 30) -> Dict[str, Any]:
     penalized_topics: List[str] = []
     boosted_topics: List[str] = []
     for topic, t_recs in topic_records.items():
-        if len(t_recs) >= 3:
+        avg_t = sum(_effective_views(x) for x in t_recs) / len(t_recs)
+        max_t = max(_effective_views(x) for x in t_recs)
+        avps_t = [float(x["avg_view_percentage"]) for x in t_recs if x.get("avg_view_percentage") is not None]
+        mean_avp_t = (sum(avps_t) / len(avps_t)) if avps_t else None
+
+        # 1. Ganador primero (media >= P75 o breakout >= 1000 con media respetable)
+        if (avg_t >= p75_views and p75_views > 0) or (max_t >= 1000 and avg_t >= median_views):
+            boosted_topics.append(topic)
+            continue
+
+        # 2. Tema muerto: >=3 clips bajo umbral, SIN breakouts >=500 y SIN retención alta (>=75% es fallo de empaquetado, no tema muerto)
+        if len(t_recs) >= 3 and max_t < 500 and (mean_avp_t is None or mean_avp_t < 75.0):
             low_count = sum(
                 1 for x in t_recs
                 if _effective_views(x) < dead_threshold
@@ -1097,30 +1328,74 @@ def compute_topic_and_experiment_diagnostics(days: int = 30) -> Dict[str, Any]:
             )
             if low_count >= 3:
                 penalized_topics.append(topic)
-        avg_t = sum(_effective_views(x) for x in t_recs) / len(t_recs)
-        max_t = max(_effective_views(x) for x in t_recs)
-        if (avg_t >= p75_views and p75_views > 0) or max_t >= 1000:
-            if topic not in penalized_topics:
-                boosted_topics.append(topic)
 
     def _agg_ab(key_fn) -> Dict[str, Dict[str, Any]]:
-        buckets: Dict[str, List[int]] = {}
+        buckets: Dict[str, List[Dict[str, Any]]] = {}
         for r in scoped:
             k = key_fn(r)
-            buckets.setdefault(k, []).append(_effective_views(r))
-        return {
-            k: {
+            buckets.setdefault(k, []).append(r)
+        out = {}
+        for k, grp in buckets.items():
+            v = [_effective_views(x) for x in grp]
+            yt_vs = [int(x.get("views_live") if x.get("views_live") is not None else (x.get("views_24h") or 0)) for x in grp]
+            tt_vs = [int(x.get("tiktok_views") or 0) for x in grp]
+            avps = [float(x["avg_view_percentage"]) for x in grp if x.get("avg_view_percentage") is not None]
+            out[k] = {
                 "clips": len(v),
                 "avg_views": round(sum(v) / len(v), 1),
+                "avg_yt_views": round(sum(yt_vs) / len(yt_vs), 1),
+                "avg_tt_views": round(sum(tt_vs) / len(tt_vs), 1),
+                "avg_retention_pct": round(sum(avps) / len(avps), 1) if avps else None,
                 "max_views": max(v),
                 "breakout_1k": sum(1 for x in v if x >= 1000),
             }
-            for k, v in sorted(buckets.items(), key=lambda kv: sum(kv[1]) / len(kv[1]), reverse=True)
-        }
+        return dict(sorted(out.items(), key=lambda kv: kv[1]["avg_views"], reverse=True))
 
     by_duration = _agg_ab(lambda r: _duration_bucket((r.get("experiment") or {}).get("duration_sec")))
     by_upload_channel = _agg_ab(lambda r: (r.get("experiment") or {}).get("upload_channel") or ("playwright" if r.get("tiktok_views") is not None else "youtube_api"))
     by_hook_style = _agg_ab(lambda r: _title_hook_style(r.get("title") or ""))
+    by_frame0_cover = _agg_ab(
+        lambda r: "con_cover_f0" if (r.get("experiment") or {}).get("has_frame0_cover") else "movimiento_0s"
+    )
+    cohort_scoped = [r for r in scoped if (r.get("experiment") or {}).get("cohort")]
+    by_cohort: Dict[str, Dict[str, Any]] = {}
+    for r in cohort_scoped:
+        ck = (r.get("experiment") or {}).get("cohort")
+        by_cohort.setdefault(ck, {"_recs": []})["_recs"].append(r)
+    for ck, box in list(by_cohort.items()):
+        grp = box["_recs"]
+        effs = [_effective_views(x) for x in grp]
+        yts = [int(x.get("views_live") if x.get("views_live") is not None else (x.get("views_24h") or 0)) for x in grp]
+        tts = [int(x.get("tiktok_views") or 0) for x in grp]
+        avps = [float(x["avg_view_percentage"]) for x in grp if x.get("avg_view_percentage") is not None]
+        shares = sum(int(x.get("shares_live") or 0) for x in grp)
+        saves = sum(int(x.get("tiktok_saves") or 0) for x in grp)
+        by_cohort[ck] = {
+            "clips": len(grp),
+            "avg_views": round(sum(effs) / len(effs), 1),
+            "avg_yt_views": round(sum(yts) / len(yts), 1),
+            "avg_tt_views": round(sum(tts) / len(tts), 1),
+            "avg_retention_pct": round(sum(avps) / len(avps), 1) if avps else None,
+            "shares": shares,
+            "tiktok_saves": saves,
+        }
+
+    # Matriz Distribución vs. Retención
+    dist_ret_counts = {
+        "ganador_escalable": 0,
+        "fallo_distribucion": 0,
+        "fallo_gancho_ritmo": 0,
+        "en_observacion": 0,
+    }
+    dist_ret_examples: Dict[str, List[str]] = {k: [] for k in dist_ret_counts}
+    for r in scoped:
+        cat = classify_distribution_vs_retention(r, p75_views=p75_views)
+        dist_ret_counts[cat] += 1
+        if len(dist_ret_examples[cat]) < 3:
+            avp_v = r.get("avg_view_percentage")
+            avp_lbl = f"{float(avp_v):.0f}%" if avp_v is not None else "n/a"
+            yt_v = int(r.get("views_live") if r.get("views_live") is not None else (r.get("views_24h") or 0))
+            dist_ret_examples[cat].append(f"{(r.get('title') or '?')[:32]} (YT:{yt_v}, ret:{avp_lbl})")
 
     return {
         "ok": True,
@@ -1132,6 +1407,12 @@ def compute_topic_and_experiment_diagnostics(days: int = 30) -> Dict[str, Any]:
         "by_duration": by_duration,
         "by_upload_channel": by_upload_channel,
         "by_hook_style": by_hook_style,
+        "by_frame0_cover": by_frame0_cover,
+        "by_cohort": by_cohort,
+        "distribution_vs_retention": {
+            "counts": dist_ret_counts,
+            "examples": dist_ret_examples,
+        },
     }
 
 
@@ -1297,6 +1578,29 @@ def format_weekly_scorecard_telegram(scorecard: Dict[str, Any]) -> str:
         if ab.get("by_upload_channel"):
             ch_str = " | ".join(f"`{k}`:{v['avg_views']}({v['clips']})" for k, v in list(ab["by_upload_channel"].items())[:3])
             lines.append(f"• 📤 Canal subida: {ch_str}")
+        if ab.get("by_frame0_cover"):
+            f0_str = " | ".join(
+                f"`{k}`:YT {v['avg_yt_views']}/TT {v['avg_tt_views']}({v['clips']})"
+                for k, v in list(ab["by_frame0_cover"].items())[:2]
+            )
+            lines.append(f"• 🖼️ Frame 0: {f0_str}")
+        dvr = (ab.get("distribution_vs_retention") or {}).get("counts") or {}
+        if dvr:
+            lines.append("")
+            lines.append("🔬 *Distribución vs. Retención (YT Analytics):*")
+            lines.append(
+                f"• 🏆 Ganador escalable (>=P75 & >=75% ret): *{dvr.get('ganador_escalable', 0)}*\n"
+                f"• 📦 Fallo empaquetado/distribución (bajas vistas, >=75% ret): *{dvr.get('fallo_distribucion', 0)}*\n"
+                f"• 🪝 Fallo gancho/ritmo (<50% ret): *{dvr.get('fallo_gancho_ritmo', 0)}*"
+            )
+        if ab.get("by_cohort"):
+            lines.append("")
+            lines.append("🧬 *Experimento A/B 7d (`cohort`):*")
+            for ck, cv in ab["by_cohort"].items():
+                ret_s = f"{cv['avg_retention_pct']}%" if cv.get("avg_retention_pct") is not None else "n/a"
+                lines.append(
+                    f"• `{ck}` ({cv['clips']} clips): YT `{cv['avg_yt_views']}` | TT `{cv['avg_tt_views']}` | ret `{ret_s}` | sh `{cv['shares']}`"
+                )
         if ab.get("penalized_topics"):
             lines.append(f"• 🚫 Temas penalizados: `{', '.join(ab['penalized_topics'])}`")
         if ab.get("boosted_topics"):

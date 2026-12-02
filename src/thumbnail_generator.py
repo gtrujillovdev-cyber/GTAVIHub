@@ -462,14 +462,17 @@ def render_caspahz_cover_image(
     clean_source_video: Optional[Path] = None,
     cover_line1_override: str = "",
     cover_line2_override: str = "",
+    force_vertical: bool = True,
 ) -> Optional[Path]:
     """
-    Genera una portada vertical 9:16 full-bleed estilo Caspahz para inyectar en Frame 0 (0.12s):
-    - Muestrea `clean_source_video` (sin subtítulos quemados) a lo largo de todo el clip (15%-90%)
+    Genera una portada vertical 9:16 full-bleed estilo Caspahz para el grid 3:4 de TikTok y miniatura:
+    - Muestrea `clean_source_video` (sin subtítulos quemados) a lo largo de todo el clip (6%-92%)
       y usa Gemini Vision para elegir el mejor frame de la RECOMPENSA (coche, arma, personaje) sin mapa.
-    - Recorta/escala la zona central a 100% pantalla 9:16 (sin barras negras/blur).
-    - Degradado superior oscuro (42% altura) + 2 líneas GIGANTES estilo Caspahz.
+    - Cuando `force_vertical=True` (default), garantiza SIEMPRE lienzo 9:16 (CANVAS_WIDTH x CANVAS_HEIGHT),
+      evitando heredar dimensiones 16:9 de la fuente que provocaban bandas negras (letterboxing).
+    - Protege contra escenas casi negras (luma < 40) seleccionando un frame luminoso alternativo.
     """
+    import re
     target_w, target_h = CANVAS_WIDTH, CANVAS_HEIGHT
     total_dur = 25.0
     try:
@@ -482,8 +485,11 @@ def render_caspahz_cover_image(
         if probe.returncode == 0 and probe.stdout:
             pdata = json.loads(probe.stdout)
             v_st = (pdata.get("streams") or [{}])[0]
-            if int(v_st.get("width", 0)) > 0 and int(v_st.get("height", 0)) > 0:
-                target_w, target_h = int(v_st["width"]), int(v_st["height"])
+            vw = int(v_st.get("width", 0))
+            vh = int(v_st.get("height", 0))
+            if vw > 0 and vh > 0:
+                if not force_vertical or vh > vw:
+                    target_w, target_h = vw, vh
             dur_v = float((pdata.get("format") or {}).get("duration") or 0)
             if dur_v > 4.0:
                 total_dur = dur_v
@@ -522,6 +528,31 @@ def render_caspahz_cover_image(
                 best_frame = pool_for_selection[b_idx]
         except Exception as e:
             print(f"[Caspahz Cover] Fallback selector visual: {e}")
+
+    if best_frame is not None and pool_for_selection:
+        # Guardia anti-portada negra (p.ej. garaje oscuro luma=14): si el frame elegido por Vision es demasiado oscuro,
+        # sustituir por el fotograma no-mapa más luminoso/con mayor contraste del pool.
+        try:
+            from PIL import ImageStat
+            chosen_luma = float(ImageStat.Stat(Image.open(best_frame).convert("L")).mean[0])
+            if chosen_luma < 40.0:
+                brightest_cand = None
+                brightest_score = -1.0
+                for cand in pool_for_selection:
+                    try:
+                        c_im = Image.open(cand).convert("RGB").resize((270, 480), Image.Resampling.LANCZOS)
+                        st = ImageStat.Stat(c_im)
+                        cl = sum(st.mean) / 3.0
+                        sc = cl * 1.4 + sum(st.stddev) * 1.2
+                        if cl > chosen_luma + 12.0 and sc > brightest_score:
+                            brightest_score = sc
+                            brightest_cand = cand
+                    except Exception:
+                        continue
+                if brightest_cand is not None:
+                    best_frame = brightest_cand
+        except Exception:
+            pass
 
     if best_frame is None and pool_for_selection:
         from PIL import ImageStat

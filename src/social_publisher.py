@@ -473,6 +473,7 @@ class SocialPublisher:
         description: str = "",
         creator_name: str = "",
         native_caption_override: str = "",
+        thumbnail_path: Optional[Path] = None,
     ) -> Optional[str]:
         """
         Publica o programa en TikTok Creator Center mediante navegador automatizado
@@ -509,6 +510,23 @@ class SocialPublisher:
             return f"https://www.tiktok.com/@gtavihubextra/video/mock_{video_path.stem}"
 
         compat_path, is_temp_video = prepare_social_compatible_video(video_path)
+        if (
+            thumbnail_path
+            and Path(thumbnail_path).exists()
+            and os.getenv("TIKTOK_FRAME0_COVER_VARIANT", "true").lower() in ("true", "1", "yes")
+        ):
+            try:
+                from .video_editor import build_tiktok_cover_variant
+                cov_sec = float(os.getenv("TIKTOK_FRAME0_COVER_SEC", "0.35") or "0.35")
+                tiktok_cover_variant = build_tiktok_cover_variant(compat_path, Path(thumbnail_path), duration_sec=cov_sec)
+                if tiktok_cover_variant and tiktok_cover_variant.exists():
+                    if is_temp_video and compat_path.exists():
+                        compat_path.unlink(missing_ok=True)
+                    compat_path = tiktok_cover_variant
+                    is_temp_video = True
+                    print(f"[✓ TikTok Grid 3:4] Variante con portada 9:16 full-bleed ({cov_sec:.2f}s) lista solo para TikTok.")
+            except Exception as cov_err:
+                print(f"[TikTok Grid 3:4] Aviso creando variante de portada: {cov_err}")
 
         # Priorizar TikTok Content Posting API v2 oficial si existe tiktok_token.json
         tiktok_token_file = BASE_DIR / "tiktok_token.json"
@@ -1511,6 +1529,7 @@ class SocialPublisher:
                         description=desc,
                         creator_name=creator_name,
                         native_caption_override=tiktok_native_caption,
+                        thumbnail_path=thumb,
                     )
                 else:
                     url = self.publish_to_tiktok(
@@ -1520,6 +1539,7 @@ class SocialPublisher:
                         debate_question=debate_q,
                         description=desc,
                         creator_name=creator_name,
+                        thumbnail_path=thumb,
                     )
                 results["tiktok"] = url
                 if url:

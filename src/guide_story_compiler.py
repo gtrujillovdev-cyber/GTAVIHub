@@ -307,17 +307,20 @@ def plan_multi_beat_guide(
     window_start: Optional[float] = None,
     window_end: Optional[float] = None,
     chapter_title: str = "",
+    duration_cohort: str = "A_motion_24s_polarizing",
 ) -> Optional[Dict[str, Any]]:
     """
     Usa Gemini Vision (cuando `source_video` está disponible) para diseñar un storyboard
     100% alineado visualmente dentro de una ÚNICA ventana contigua [window_start, window_end]:
-    - `profile="short"` (YouTube Shorts / TikTok): 4 actos, 14-19s totales, cortes cada 2.5-3.5s, mapa 2.0-2.6s.
+    - `profile="short"` + `A_motion_24s_polarizing`: 4 actos con arco completo (22-32s) + cierre polarizante.
+    - `profile="short"` + `B_motion_15s_save_cta`: 4 actos rápidos (13-16s) + CTA de guardado.
     - `profile="x_long"` (X / Twitter): 5-6 actos completos, 45-70s totales en 16:9 nativo.
     """
     if not os.getenv("GEMINI_API_KEY", "").strip():
         return None
 
     is_x_long = (profile or "short").lower() == "x_long"
+    is_long_arc_short = (not is_x_long) and ("15s" not in (duration_cohort or "").lower())
     w_start = max(0.0, float(window_start)) if window_start is not None else 0.0
     w_end = min(float(duration or 0.0), float(window_end)) if window_end is not None else float(duration or 0.0)
     if w_end <= w_start + 8.0:
@@ -389,6 +392,49 @@ Responde SOLO JSON válido:
     {{"act": "action_steps", "start_sec": 0.0, "end_sec": 13.0, "narration_es": "..."}},
     {{"act": "claim_payoff", "start_sec": 0.0, "end_sec": 12.0, "narration_es": "..."}},
     {{"act": "bonus_cta", "start_sec": 0.0, "end_sec": 7.5, "narration_es": "..."}}
+  ]
+}}"""
+    elif is_long_arc_short:
+        prompt = f"""Eres editor jefe de Shorts de GTA 6 con máxima retención y distribución algorítmica (22 a 32 segundos con arco completo).
+Tienes un vídeo de guía titulado: "{title}" (duración total: {duration:.0f}s).
+
+CAPÍTULOS:
+{chapters_txt or "(Sin capítulos)"}
+
+TRANSCRIPCIÓN CON TIMESTAMPS:
+{transcript_txt or "(Sin transcripción; guíate directamente por los fotogramas reales adjuntos)"}
+
+TAREA (COHORTE A — ARCO COMPLETO 22-32s):
+Construye una GUÍA COMPLETA Y DINÁMICA de 4 actos (4 cortes reales del vídeo) que sumen entre 22 y 32 segundos totales (la franja donde el algoritmo da más distribución y guardados).
+CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS:
+
+1. Acto 1 "reward_hook" (3.5-4.5s): Muestra la recompensa/secreto en acción 3D pura (cero menús, cero mapa). Primera frase directa nombrando el MODELO/ARMA/CIFRA EXACTA (10-14 palabras, prohibido empezar con "Cómo conseguir este coche").
+2. Acto 2 "map_location" (2.2-3.0s MÁXIMO): Muestra el MAPA con la ubicación exacta y una referencia de zona (7-10 palabras).
+3. Acto 3 "action_steps" (7.5-10.0s): Muestra el recorrido/entrada/ejecución paso a paso en gameplay 3D activo. Explica claramente qué hacer o qué evitar (18-25 palabras).
+4. Acto 4 "claim_payoff" (7.5-10.0s): Recogida/prueba real de la recompensa + consejo extra útil y cierre con pregunta polarizante corta para comentarios (ej: "¿Merece la pena o prefieres otro método? Te leo abajo.").
+
+REGLAS ESTRICTAS:
+- OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
+- Acto 2 ("map_location") DEBE durar entre 2.2s y 3.0s (NUNCA más de 3.2s). Actos 3 y 4 deben durar 7.0-10.5s cada uno para completar el arco 22-32s.
+- Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa).
+- PROHIBIDO elegir menús de pausa, pantallas de estadísticas/tablas o pantallas de carga en los actos 1, 3 y 4.
+- Español natural de España, tono de jugador real, sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
+
+- {VISUAL_COMPLIANCE_PROMPT_RULE}
+
+Responde SOLO JSON válido:
+{{
+  "has_facecam": false,
+  "has_burned_english_subs": false,
+  "is_gta6_gameplay": true,
+  "short_title_es": "TÍTULO NATURAL ESPECÍFICO SIN PLANTILLA REPETITIVA NI HASHTAGS",
+  "cover_line1": "NOMBRE EXACTO DE LA RECOMPENSA (1-2 PALABRAS, PROHIBIDO 'COCHE' GENÉRICO — ej: THRAX, HELLFIRE, CHEETAH, BANSHEE, TANQUE, RAILGUN, KATANA, BÚNKER)",
+  "cover_line2": "1-2 PALABRAS ACENTO (ej: GRATIS, OCULTO, +$1.5M, SIN PAGAR)",
+  "beats": [
+    {{"act": "reward_hook", "start_sec": 0.0, "end_sec": 4.0, "narration_es": "..."}},
+    {{"act": "map_location", "start_sec": 0.0, "end_sec": 2.6, "narration_es": "..."}},
+    {{"act": "action_steps", "start_sec": 0.0, "end_sec": 9.0, "narration_es": "..."}},
+    {{"act": "claim_payoff", "start_sec": 0.0, "end_sec": 9.0, "narration_es": "..."}}
   ]
 }}"""
     else:
@@ -493,6 +539,19 @@ Responde SOLO JSON válido:
                     e = min(win_cap, s + 6.0)
                 if e - s > 18.0:
                     e = s + 16.0
+        elif is_long_arc_short:
+            default_len = 2.6 if is_map else 8.0
+            e = min(win_cap, float(b.get("end_sec", s + default_len)))
+            if is_map:
+                if e - s < 2.0:
+                    e = min(win_cap, s + 2.6)
+                if e - s > 3.2:
+                    e = s + 3.0
+            else:
+                if e - s < 3.0:
+                    e = min(win_cap, s + 4.0)
+                if e - s > 11.5:
+                    e = s + 10.5
         else:
             default_len = 2.5 if is_map else 4.2
             e = min(win_cap, float(b.get("end_sec", s + default_len)))
@@ -680,8 +739,11 @@ def sync_beats_with_voiceover(
             if target_dur > max_avail:
                 target_dur = max_avail
 
-            # Recortar silencio inicial del MP3 TTS para arranque instantáneo en t=0.04s
-            trim_start_filter = "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,"
+            # Recortar silencio inicial y pausas muertas internas del MP3 TTS para arranque instantáneo y ritmo continuo
+            trim_start_filter = (
+                "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB:"
+                "stop_periods=-1:stop_duration=0.28:stop_threshold=-42dB,"
+            )
             af = f"{trim_start_filter}{atempo_prefix}apad=whole_dur={target_dur:.3f}"
             if enable_enhancer:
                 af = f"{VOICE_ENHANCER_CHAIN},{af}"
@@ -948,6 +1010,7 @@ def narrate_compiled_beats_from_video(
     title: str,
     profile: str = "short",
     work_dir: Path = TEMP_DIR,
+    duration_cohort: str = "A_motion_24s_polarizing",
 ) -> List[Dict[str, Any]]:
     """
     Fase 2 (Alineación Visual 100%):
@@ -1007,11 +1070,20 @@ def narrate_compiled_beats_from_video(
 
         from google.genai import types
         is_x_long = (profile or "short").lower() == "x_long"
-        cta_rule = (
-            'El último acto debe cerrar con "Guarda este post en marcadores para cuando juegues."'
-            if is_x_long
-            else 'El primer acto debe nombrar el objeto/coche/arma/cifra EXACTA en la primera frase (cero intros genéricas) y el último acto debe cerrar con "Guárdalo para tu partida." o "Guárdalo antes de que lo parcheen."'
-        )
+        is_polarizing = (not is_x_long) and ("polarizing" in (duration_cohort or "").lower())
+        if is_x_long:
+            cta_rule = 'El último acto debe cerrar con "Guarda este post en marcadores para cuando juegues."'
+        elif is_polarizing:
+            cta_rule = (
+                'El primer acto debe nombrar el objeto/coche/arma/cifra EXACTA en la primera frase (cero intros genéricas) '
+                'y el último acto debe cerrar con UNA pregunta polarizante directa y corta ligada a la recompensa '
+                '(ej: "¿Lo usarías o prefieres otro mejor? Comenta abajo.").'
+            )
+        else:
+            cta_rule = (
+                'El primer acto debe nombrar el objeto/coche/arma/cifra EXACTA en la primera frase (cero intros genéricas) '
+                'y el último acto debe cerrar con "Guárdalo para tu partida." o "Guárdalo antes de que lo parcheen."'
+            )
         prompt = (
             f'Eres el narrador oficial de GTA 6 para una guía titulada "{title}".\n'
             "Te adjunto el VÍDEO YA MONTADO Y RECORTADO. Estos son los cortes exactos que vas a ver:\n"
@@ -1038,7 +1110,15 @@ def narrate_compiled_beats_from_video(
             config={"response_mime_type": "application/json"},
         )
         data = json.loads(clean_srt_response(resp.text or "{}"))
-        narrs = data.get("narrations") or []
+        if isinstance(data, list):
+            narrs = [
+                (item.get("narration_es") or item.get("text") or "") if isinstance(item, dict) else str(item or "")
+                for item in data
+            ]
+        elif isinstance(data, dict):
+            narrs = data.get("narrations") or []
+        else:
+            narrs = []
         if len(narrs) == len(beats):
             updated = []
             for b, new_n in zip(beats, narrs):
@@ -1059,6 +1139,7 @@ def _compile_from_contiguous_windows(
     ctx: Dict[str, Any],
     work_dir: Path,
     profile: str,
+    duration_cohort: str = "A_motion_24s_polarizing",
 ) -> Optional[Tuple[Path, Path, Path, Dict[str, Any]]]:
     """
     Ejecuta la compilación Multi-Beat encerrada en UNA SOLA ventana contigua (tema único o 1 capítulo).
@@ -1077,7 +1158,7 @@ def _compile_from_contiguous_windows(
     last_vis_err: Optional[VisualComplianceRejectedError] = None
 
     for w_idx, (w_start, w_end, ch_title) in enumerate(windows[:3]):
-        print(f"[GuideCompiler] Ventana contigua #{w_idx + 1}: '{ch_title}' [{w_start:.1f}s - {w_end:.1f}s]")
+        print(f"[GuideCompiler] Ventana contigua #{w_idx + 1}: '{ch_title}' [{w_start:.1f}s - {w_end:.1f}s] (cohorte={duration_cohort})")
         plan = plan_multi_beat_guide(
             title,
             dur,
@@ -1089,6 +1170,7 @@ def _compile_from_contiguous_windows(
             window_start=w_start,
             window_end=w_end,
             chapter_title=ch_title,
+            duration_cohort=duration_cohort,
         )
         if not plan or not plan.get("beats"):
             continue
@@ -1109,7 +1191,7 @@ def _compile_from_contiguous_windows(
             raise
 
         grounded_beats = narrate_compiled_beats_from_video(
-            source_video, clean_beats, title, profile=profile, work_dir=work_dir
+            source_video, clean_beats, title, profile=profile, work_dir=work_dir, duration_cohort=duration_cohort
         )
 
         dub_mp3 = work_dir / f"{video_id}_{tag}_dub.mp3"
@@ -1162,10 +1244,11 @@ def build_multi_beat_guide_package_from_url(
     video_id: str,
     work_dir: Path = TEMP_DIR,
     profile: str = "short",
+    duration_cohort: str = "A_motion_24s_polarizing",
 ) -> Optional[Tuple[Path, Path, Path, Dict[str, Any]]]:
     """
     Descarga y compila una guía Multi-Beat directamente desde URL (YouTube o X)
-    con coherencia estricta por capítulo único.
+    con coherencia estricta por capítulo único y cadena de fallbacks anti-bot de 3 niveles.
     """
     if "/shorts/" in (url or "").lower():
         return None
@@ -1200,11 +1283,23 @@ def build_multi_beat_guide_package_from_url(
                 "-f", fmt_sel, "--merge-output-format", "mp4", "-o", str(src_mp4), url
             ], capture_output=True, text=True, timeout=dl_timeout)
         if dl_res.returncode != 0 or not src_mp4.exists():
+            print(f"[GuideCompiler] Tier-3 fallback ios/mweb sin cookies ({video_id}, rc={dl_res.returncode})...")
+            src_mp4.unlink(missing_ok=True)
+            deno_only = [a for a in get_yt_dlp_fallback_args() if "player_client" not in a and a != "--extractor-args"]
+            dl_res = subprocess.run([
+                sys.executable, "-m", "yt_dlp", *deno_only,
+                "--extractor-args", "youtube:player_client=ios,mweb,web_safari",
+                "--impersonate", "chrome", "--force-ipv4", "--no-check-certificates",
+                "-f", fmt_sel, "--merge-output-format", "mp4", "-o", str(src_mp4), url
+            ], capture_output=True, text=True, timeout=dl_timeout)
+        if dl_res.returncode != 0 or not src_mp4.exists():
             err_tail = (dl_res.stderr or "").strip().splitlines()[-1:] or ["unknown"]
             print(f"[GuideCompiler] Falló descarga origen ({video_id}, rc={dl_res.returncode}): {err_tail[0]}")
             return None
 
-        return _compile_from_contiguous_windows(src_mp4, video_id, ctx, work_dir, profile)
+        return _compile_from_contiguous_windows(
+            src_mp4, video_id, ctx, work_dir, profile, duration_cohort=duration_cohort
+        )
     except VisualComplianceRejectedError:
         raise
     except Exception as e:

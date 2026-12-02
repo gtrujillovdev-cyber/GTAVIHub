@@ -4,6 +4,27 @@ Este documento recoge de forma cronológica los hitos de ingeniería, arquitectu
 
 ---
 
+## [2026-12-02] — Auditoría Forense & Plan de Ruptura Algorítmica (YT 0–30 / TikTok Techo 250)
+
+Auditoría forense sobre `100.108.212.124` y despliegue de correcciones estructurales sobre el pipeline visual, tracking cerrado, selección editorial y experimento A/B de 7 días:
+
+- **Fix Crítico Frame 0 (`src/thumbnail_generator.py`, `src/video_editor.py`, `src/pipeline.py`, `src/social_publisher.py`):**
+  - *Causa raíz detectada:* `render_caspahz_cover_image()` heredaba `1920x1080` de la fuente 16:9 e inyectaba una portada horizontal con **68% de bandas negras (letterboxing)** en Frame 0 (`0.0s–0.35s`) del Short 9:16, matando el *Stayed-to-Watch* en YouTube Shorts. Además, `Formato D` en `caspahz_style=True` dejaba una franja negra superior vacía (`fg_y=210`), `Auto-Exposure` fallaba por `NameError`, y `loudnorm` exportaba AAC a `96000 Hz`.
+  - *Solución:* `render_caspahz_cover_image(force_vertical=True)` garantiza siempre lienzo `9:16` full-bleed con guardia anti-portada oscura (`luma >= 40`); `Formato D Caspahz` pasa a `100%` full-bleed (`fg_y=0`); salidas diferenciadas por red: **YouTube Shorts arranca en `0.00s` con gameplay en movimiento real (`YOUTUBE_FRAME0_COVER_SEC=0.0`)** y **TikTok genera una variante temporal `build_tiktok_cover_variant()` con portada `9:16` full-bleed (`0.35s`)** para el grid `3:4` (purgada al terminar); audio estandarizado a `48000 Hz` (`-ar 48000`).
+- **Resiliencia `GuideCompiler`, Co-Pilot y Daemon Único (`src/guide_story_compiler.py`, `src/copilot.py`, `deploy/launchd/watchdog.sh`, `src/translator.py`):**
+  - Corregido `'list' object has no attribute 'get'` en `narrate_compiled_beats_from_video()`, añadido Tier-3 fallback `yt-dlp` (`ios,mweb,web_safari` sin cookies caducadas) y recorte de pausas mudas internas (`silenceremove`).
+  - Eliminada condición de carrera de doble daemon `main.py --telegram` en `watchdog.sh` (`BOT_PATTERN="main\.py.*--telegram"` + deduplicación automática).
+  - En `copilot.py`, cuando YouTube publica y TikTok queda en cooldown, se retiene el staging exclusivamente para TikTok (`retry_after=+25m`, máx `6h`) sin perder el `.mp4` ni hacer bucles cada 60s.
+  - Eliminada la plantilla repetitiva fija de descripciones/títulos en `translator.py` para reducir la señal de contenido automatizado.
+- **Tracking Saneado, Cero Contradicciones y Experimento A/B 7d (`src/performance_tracker.py`, `src/learning_engine.py`, `scripts/weekly_tracking_scorecard.py`):**
+  - Añadido `sanitize_performance_records()` (fusión de duplicados `youtube_video_id`, purga de IDs inválidos/stubs y relleno de `source_type="unknown"`).
+  - Eliminadas contradicciones `boost` vs `penalize` en `recalibrate_scoring_weights()` y `compute_topic_and_experiment_diagnostics()`; protegidas palabras clave nucleares en `learning_engine.py`.
+  - Nueva matriz **Distribución vs. Retención** (`ganador_escalable`, `fallo_distribucion`, `fallo_gancho_ritmo`) y cohorte A/B de 7 días (`A_motion_24s_polarizing` 22–34s vs `B_motion_15s_save_cta` 13–16s) visibles en `/stats` y `weekly_tracking_scorecard.py`.
+- **Selección Editorial Anti-Micro-Coleccionables (`src/ai_selector.py`):**
+  - Penalización `-65` a retos de trofeos/micro-coleccionables sin demanda masiva (`swim/run/jump challenge`, `drone races`, `flamingo`, `gold medals`, `missing tourists`) y prioridad a búsquedas masivas post-estreno (`$1M`, `heist`, `legendary weapon`, `military base`, `bunker`, `secret mechanic`).
+
+---
+
 ## [2026-11-26] — Ingeniería de Producción Alfa v2: Pipeline Multimodal 2-Fases, 4K UHD Real, X Long Guide 16:9 y Tracking A/B
 
 Hito de ingeniería enfocado en llevar el pipeline de edición automatizada a nivel de producción real, resolviendo bugs sutiles de FFmpeg, visión por computador, escalado adaptativo y cumplimiento anti-bot en redes sociales:
