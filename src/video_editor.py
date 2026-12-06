@@ -1423,11 +1423,11 @@ def render_final_video(
     # 2b. Micro-tarjeta genérica de los 5.0s desactivada por defecto en estándar Alpha (evita parpadeos y frases cliché)
     retention_png = None
 
-    # 2c. Píldora CTA de seguimiento en los últimos 2.5s (desactivada en estilo Caspahz limpio)
+    # 2c. Píldora CTA de seguimiento/suscripción en los últimos 2.5s (activa también en Caspahz para convertir vistas en subs)
     cta_png = None
     enable_follow_cta = os.getenv("ENABLE_FOLLOW_CTA", "true").lower() in ("true", "1", "yes")
-    if enable_follow_cta and is_vertical and not caspahz_style:
-        cta_text = os.getenv("FOLLOW_CTA_TEXT", "➕ SIGUE PARA + SECRETOS DE LEONIDA")
+    if enable_follow_cta and is_vertical:
+        cta_text = os.getenv("FOLLOW_CTA_TEXT", "➕ SUSCRÍBETE PARA + SECRETOS DE GTA 6")
         cta_png = temp_dir / f"{base_name}_cta.png"
         if not render_follow_cta_pill(cta_png, text=cta_text, scale_factor=scale_factor):
             cta_png = None
@@ -1546,14 +1546,16 @@ def render_final_video(
         sfx_idx = input_idx
         input_idx += 1
 
-    # Construcción de la cadena de mezcla de audio (Voice-Over: original atenuado al 6% + Doblaje ES dominante + Ambiente)
+    # Construcción de la cadena de mezcla de audio: por defecto se silencia 100% el audio original al doblar
+    # (evita fuga de voz inglesa en las pausas del TTS); solo ducking legacy si MUTE_ORIGINAL_ON_DUB=false.
     has_orig_audio = _has_audio_stream(input_video)
+    mute_orig_on_dub = os.getenv("MUTE_ORIGINAL_ON_DUB", "true").lower() in ("true", "1", "yes")
     if dub_idx is not None:
-        if not has_orig_audio:
+        if not has_orig_audio or mute_orig_on_dub:
             if ambient_idx is not None:
                 fade_tail = f",afade=t=out:st={max(0.0, total_dur - 0.35):.2f}:d=0.35" if pad_sec > 0.0 else ""
                 audio_filter = (
-                    f"[{ambient_idx}:a]volume=0.06[amb];"
+                    f"[{ambient_idx}:a]volume=0.07[amb];"
                     f"[{dub_idx}:a]aresample=async=1[voice];"
                     f"[voice][amb]amix=inputs=2:duration=first:normalize=false{fade_tail}[a_mix]"
                 )
@@ -1697,12 +1699,12 @@ def render_final_video(
         pass
 
     if mean_luma < 85.0:
-        fg_eq = "eq=brightness=0.12:contrast=1.06:saturation=1.18:gamma=1.32"
-        bg_eq = "eq=brightness=0.02:contrast=1.05:saturation=1.18:gamma=1.18"
-        print(f"[*] [Auto-Exposure] Escena oscura detectada (luma={mean_luma:.0f}/255): aplicando realce HDR móvil (+gamma 1.32).")
+        fg_eq = "eq=brightness=0.03:contrast=1.08:saturation=1.12:gamma=1.08"
+        bg_eq = "eq=brightness=0.0:contrast=1.05:saturation=1.12:gamma=1.05"
+        print(f"[*] [Auto-Exposure] Escena oscura detectada (luma={mean_luma:.0f}/255): realce sutil sin lavar negros (+gamma 1.08).")
     else:
-        fg_eq = "eq=brightness=0.08:contrast=1.05:saturation=1.16:gamma=1.20"
-        bg_eq = "eq=brightness=-0.03:contrast=1.04:saturation=1.16"
+        fg_eq = "eq=brightness=0.01:contrast=1.05:saturation=1.10:gamma=1.03"
+        bg_eq = "eq=brightness=-0.03:contrast=1.04:saturation=1.12"
 
     # A) Base de vídeo:
     if is_vertical and not is_already_vertical:

@@ -161,6 +161,11 @@ def main() -> int:
 
     comp_mp4, srt_path, dub_mp3, plan = pkg
     title_es = plan.get("short_title_es") or f"Guía completa GTA 6 ({vid})"
+    orig_title = str(
+        plan.get("original_title")
+        or (plan.get("chapter_window") or {}).get("chapter_title")
+        or title_es
+    )
     slug = re.sub(r"[^\w\s-]", "", title_es).strip()
     slug = re.sub(r"[\s_]+", "_", slug)[:48].strip("_") or vid
     out_mp4 = OUTPUT_DIR / f"X_LONG_{slug}_{vid}.mp4"
@@ -222,7 +227,7 @@ def main() -> int:
                 record_published_video(
                     video_id=f"xlong_{vid}",
                     title=title_es,
-                    original_title=title_en,
+                    original_title=orig_title,
                     youtube_url="",
                     x_url="https://x.com/gtavihubextra",
                     is_short=False,
@@ -253,7 +258,7 @@ def main() -> int:
                 record_published_video(
                     video_id=f"xlong_{vid}",
                     title=title_es,
-                    original_title=title_en,
+                    original_title=orig_title,
                     youtube_url="",
                     x_url=res_url if str(res_url).startswith("http") else None,
                     is_short=False,

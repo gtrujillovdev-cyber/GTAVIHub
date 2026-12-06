@@ -4,6 +4,22 @@ Este documento recoge de forma cronológica los hitos de ingeniería, arquitectu
 
 ---
 
+## [2026-12-06] — Auditoría Forense (API + YouTube Studio) & Plan de Choque 72 h
+
+Auditoría completa sobre `@GTAVIHubExtra` (`UCB35xEmRUm64zgyYOUnqrUg`) cruzando YouTube Data/Analytics API, YouTube Studio Modo Avanzado e inspección real de vídeo/audio de Shorts publicados:
+
+- **Diagnóstico Verificado:**
+  - Colapso del Shorts Feed post-estreno (`7.788` vistas Feed en 18–22 nov → `80` vistas Feed en 23 nov–6 dic; `YT_SEARCH` pasó al `86,0 %`; VVSA histórico `46,5 %`, agravado por `14` privatizaciones y un pico negativo del `8,8 %` VVSA el 23 nov).
+  - Auditoría de producto real detectó fuga audible de voz inglesa original detrás del TTS (`[0:a]volume=0.06`), guion de descripción visual literal desvinculado del VTT real, imagen lavada (`gamma=1.32`), botones `LIKE/SUBSCRIBE` ajenos en `1s`, y cero conversión a suscriptor (`1` sub en `8.629` vistas; `render_follow_cta_pill` desactivado en `caspahz_style`).
+- **Plan de Choque 72 h desplegado:**
+  - **Audio 100 % limpio (`src/video_editor.py`):** nuevo flag `MUTE_ORIGINAL_ON_DUB=true` por defecto que elimina `[0:a]` y mezcla únicamente locución ES + cama ambiental (`0.07`) + SFX.
+  - **Estética y conversión (`src/video_editor.py`):** rebajado Auto-Exposure (`gamma=1.08` oscuro / `1.03` normal) para no lavar negros, y activada `render_follow_cta_pill()` también en `caspahz_style=True` (`➕ SUSCRÍBETE PARA + SECRETOS DE GTA 6`).
+  - **Guion factual + filtro visual (`src/guide_story_compiler.py`):** `narrate_compiled_beats_from_video()` recibe ahora `transcript_context` del VTT original para extraer modelos/zonas/requisitos reales en español neutro gamer con CTA de serie; `plan_multi_beat_guide()` prohíbe frames con blur o botones `LIKE/SUBSCRIBE` ajenos.
+  - **Tracking saneado (`src/performance_tracker.py`, `scripts/build_x_long_guide.py`):** `record_published_video()` y `sanitize_performance_records()` purgan `youtube_url` sin ID válido (ej. `Omitido por límite diario`), y corregido `NameError` (`title_en` → `orig_title`) en `build_x_long_guide.py`.
+  - **Foco 100 % YouTube Shorts (14 días):** producción ajustada a `MAX_DAILY_UPLOADS_YOUTUBE=2`, `MAX_DAILY_UPLOADS_TIKTOK=0`, `MAX_DAILY_UPLOADS_X=0`, `DEFAULT_TTS_VOICE=es-MX-JorgeNeural`, `TTS_RATE=+14%`, y pausa temporal de crons de X (`build_x_long_guide.py` y `x_daily_scout.py`).
+
+---
+
 ## [2026-12-02] — Auditoría Forense & Plan de Ruptura Algorítmica (YT 0–30 / TikTok Techo 250)
 
 Auditoría forense sobre `100.108.212.124` y despliegue de correcciones estructurales sobre el pipeline visual, tracking cerrado, selección editorial y experimento A/B de 7 días:

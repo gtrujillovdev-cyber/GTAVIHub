@@ -418,7 +418,8 @@ REGLAS ESTRICTAS:
 - Acto 2 ("map_location") DEBE durar entre 2.2s y 3.0s (NUNCA más de 3.2s). Actos 3 y 4 deben durar 7.0-10.5s cada uno para completar el arco 22-32s.
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa).
 - PROHIBIDO elegir menús de pausa, pantallas de estadísticas/tablas o pantallas de carga en los actos 1, 3 y 4.
-- Español natural de España, tono de jugador real, sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
+- PROHIBIDO elegir tramos con transiciones desenfocadas (blur) o con botones/banners en inglés ajenos ('LIKE', 'SUBSCRIBE', 'FOLLOW') en el tercio inferior.
+- Español neutro gamer (apto para LatAm y España, sin jerga local), tono de jugador real, sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
 
 - {VISUAL_COMPLIANCE_PROMPT_RULE}
 
@@ -454,14 +455,15 @@ CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS (el
 1. Acto 1 "reward_hook" (2.5-3.2s): Elige el timestamp donde se ve CLARAMENTE la recompensa principal (el coche, tanque, arma o dinero) en primer plano 3D. Guion: 1 frase fulminante (7-10 palabras, PROHIBIDO preguntas y PROHIBIDO frases genéricas como "Cómo conseguir este coche"): nombra el MODELO/OBJETO/CIFRA EXACTA desde la primera palabra (ej: "Consigue este tanque gratis en el búnker militar.", "Bugatti Divo gratis sin pagar un dólar.").
 2. Acto 2 "map_location" (2.0-2.6s MÁXIMO ESTRICTO): Elige el timestamp exacto donde aparece el MAPA con la ubicación. Si no hay mapa en ningún fotograma, usa la llegada a la zona. Guion ultra-corto (5-8 palabras máximo, ej: "Ve a este punto exacto del mapa.") para que el mapa NUNCA frene el ritmo.
 3. Acto 3 "action_steps" (4.0-5.2s): Elige el timestamp donde el jugador entra o ejecuta la acción clave en gameplay 3D. Narra exactamente lo que se ve hacer al jugador (9-13 palabras).
-4. Acto 4 "claim_payoff" (4.0-5.2s): Elige el timestamp donde recoge/sube/conduce la recompensa, cerrando con CTA corto orientado a GUARDADOS (ej: "Guárdalo antes de que lo parcheen." o "Guárdalo para tu partida.").
+4. Acto 4 "claim_payoff" (4.0-5.2s): Elige el timestamp donde recoge/sube/conduce la recompensa, cerrando con CTA corto orientado a SUSCRIPCIÓN en formato serie (ej: "Suscríbete para la próxima ubicación secreta de GTA 6.").
 
 REGLAS ESTRICTAS:
 - OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
 - Ritmo de cortes: cada acto entre 2.5s y 4.5s (total 14-19s). Acto 2 ("map_location") DEBE durar entre 2.0s y 2.6s (NUNCA más de 3.0s).
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa) siempre que coincidan con la guía real y lo que se narra.
 - PROHIBIDO elegir tramos con menús de pausa, pantallas de estadísticas/tablas de vehículos, sliders horizontales o pantallas de carga en los actos 1, 3 y 4; esos 3 actos deben ser SIEMPRE gameplay 3D en movimiento.
-- El texto `narration_es` debe ser español natural de España, fiel a lo que sale en pantalla, y sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
+- PROHIBIDO elegir tramos con transiciones desenfocadas (blur) o con botones/banners en inglés ajenos ('LIKE', 'SUBSCRIBE', 'FOLLOW') en el tercio inferior.
+- El texto `narration_es` debe ser español neutro gamer (apto para LatAm y España), fiel a lo que sale en pantalla, y sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
 
 - {VISUAL_COMPLIANCE_PROMPT_RULE}
 
@@ -1011,6 +1013,7 @@ def narrate_compiled_beats_from_video(
     profile: str = "short",
     work_dir: Path = TEMP_DIR,
     duration_cohort: str = "A_motion_24s_polarizing",
+    transcript_context: str = "",
 ) -> List[Dict[str, Any]]:
     """
     Fase 2 (Alineación Visual 100%):
@@ -1076,25 +1079,32 @@ def narrate_compiled_beats_from_video(
         elif is_polarizing:
             cta_rule = (
                 'El primer acto debe nombrar el objeto/coche/arma/cifra EXACTA en la primera frase (cero intros genéricas) '
-                'y el último acto debe cerrar con UNA pregunta polarizante directa y corta ligada a la recompensa '
-                '(ej: "¿Lo usarías o prefieres otro mejor? Comenta abajo.").'
+                'y el último acto debe cerrar con UNA pregunta corta ligada a la recompensa y llamada a suscribirse '
+                '(ej: "¿Lo usarías en tu partida? Suscríbete para el próximo secreto.").'
             )
         else:
             cta_rule = (
                 'El primer acto debe nombrar el objeto/coche/arma/cifra EXACTA en la primera frase (cero intros genéricas) '
-                'y el último acto debe cerrar con "Guárdalo para tu partida." o "Guárdalo antes de que lo parcheen."'
+                'y el último acto debe cerrar invitando a suscribirse como serie '
+                '(ej: "Suscríbete para la próxima ubicación secreta de GTA 6.").'
             )
+        clean_transcript_ctx = (transcript_context or "").strip()
+        transcript_block = (
+            f"\nTRANSCRIPCIÓN REAL DEL CREADOR ORIGINAL (úsa­la para extraer datos factuales exactos):\n"
+            f"{clean_transcript_ctx}\n"
+            if clean_transcript_ctx
+            else ""
+        )
         prompt = (
             f'Eres el narrador oficial de GTA 6 para una guía titulada "{title}".\n'
             "Te adjunto el VÍDEO YA MONTADO Y RECORTADO. Estos son los cortes exactos que vas a ver:\n"
-            + "\n".join(act_ranges) + "\n\n"
+            + "\n".join(act_ranges) + "\n"
+            + transcript_block + "\n"
             "REGLA DE ORO (OBLIGATORIA):\n"
-            "- Mira cada segundo del vídeo adjunto y escribe `narration_es` para cada acto describiendo "
-            "ÚNICA Y EXCLUSIVAMENTE lo que REALMENTE aparece en pantalla en ese rango de segundos.\n"
-            "- Si en un acto el personaje conduce un coche, di qué hace con ese coche; si sale el mapa, señala la ubicación en el mapa; "
-            "si entra a pie a una casa/zona o recoge algo, describe EXACTAMENTE esa acción visible.\n"
-            "- PROHIBIDO mencionar objetos, vehículos, lugares o pasos que NO aparezcan en el vídeo de ese acto.\n"
-            "- Español natural de España, tono enérgico y cercano de creador gaming real (sin preguntas retóricas y sin palabras prohibidas; usa 'recompensa' o 'mercancía').\n"
+            "- EXTRAE DATOS REALES ACCIONABLES de la transcripción original (modelo exacto del vehículo/arma, barrio o zona de Leonida, capítulo/requisito previo y recompensa exacta en dinero/estadísticas) en vez de limitarte a describir fotogramas obvio ('el coche gira en la plataforma').\n"
+            "- Mira cada segundo del vídeo adjunto para garantizar coherencia 100%: si la transcripción y la imagen muestran algo distinto (ej. color del coche o transición), NUNCA contradigas lo que se ve en pantalla.\n"
+            "- PROHIBIDO mencionar objetos, vehículos, lugares o pasos que NO aparezcan ni en la guía real ni en el vídeo de ese acto.\n"
+            "- Español neutro gamer (apto para LatAm y España, tono enérgico y cercano de jugador real; evita modismos locales o repetir 'bólido', usa vocabulario variado y sin palabras prohibidas: usa 'recompensa' o 'mercancía').\n"
             "- PROHIBIDO repetir el mismo sustantivo (ej. 'furgoneta', 'coche', 'dinero') más de 2 veces en todo el guion: varía vocabulario y usa pronombres naturales.\n"
             f"- Respeta estrictamente el límite aproximado de palabras de cada acto para que la voz encaje al segundo. {cta_rule}\n\n"
             f'Responde SOLO JSON válido con exactamente {len(beats)} elementos en orden:\n'
@@ -1190,8 +1200,21 @@ def _compile_from_contiguous_windows(
                 continue
             raise
 
+        win_segs = [
+            s for s in (segments or [])
+            if float(s.get("end", 0.0)) >= max(0.0, w_start - 5.0) and float(s.get("start", 0.0)) <= w_end + 5.0
+        ]
+        win_transcript = "\n".join(
+            f"[{s['start']:.1f}s] {s['text']}" for s in win_segs
+        )[:900]
         grounded_beats = narrate_compiled_beats_from_video(
-            source_video, clean_beats, title, profile=profile, work_dir=work_dir, duration_cohort=duration_cohort
+            source_video,
+            clean_beats,
+            title,
+            profile=profile,
+            work_dir=work_dir,
+            duration_cohort=duration_cohort,
+            transcript_context=win_transcript,
         )
 
         dub_mp3 = work_dir / f"{video_id}_{tag}_dub.mp3"

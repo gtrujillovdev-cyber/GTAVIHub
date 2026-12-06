@@ -137,6 +137,7 @@ def record_published_video(
     """
     records = _load_records()
     yt_vid = _extract_youtube_id(youtube_url)
+    clean_yt_url = f"https://youtu.be/{yt_vid}" if yt_vid else ""
     tt_url = kwargs.get("tiktok_url")
     tt_vid = kwargs.get("tiktok_video_id") or _extract_tiktok_id(tt_url or "")
     x_url = kwargs.get("x_url")
@@ -157,8 +158,8 @@ def record_published_video(
                 existing["title"] = title
             if kwargs.get("original_title") and not existing.get("original_title"):
                 existing["original_title"] = kwargs["original_title"]
-            if youtube_url and not existing.get("youtube_url"):
-                existing["youtube_url"] = youtube_url
+            if clean_yt_url and not _extract_youtube_id(str(existing.get("youtube_url") or "")):
+                existing["youtube_url"] = clean_yt_url
             if yt_vid and not existing.get("youtube_video_id"):
                 existing["youtube_video_id"] = yt_vid
             if tt_url and (not existing.get("tiktok_url") or "/video/" in str(tt_url)):
@@ -200,7 +201,7 @@ def record_published_video(
         "tiktok_video_id": tt_vid or None,
         "title": title,
         "original_title": kwargs.get("original_title"),
-        "youtube_url": youtube_url,
+        "youtube_url": clean_yt_url,
         "tiktok_url": tt_url,
         "x_url": x_url,
         "base_score": base_score,
@@ -781,11 +782,16 @@ def sanitize_performance_records(save: bool = True) -> Dict[str, Any]:
         if yid and not _is_valid_yt_id(str(yid)):
             extracted = _extract_youtube_id(str(r.get("youtube_url") or ""))
             r["youtube_video_id"] = extracted or None
+            if not extracted:
+                r["youtube_url"] = ""
             invalid_yt_fixed += 1
         elif not yid and r.get("youtube_url"):
             extracted = _extract_youtube_id(str(r.get("youtube_url") or ""))
             if extracted:
                 r["youtube_video_id"] = extracted
+            else:
+                r["youtube_url"] = ""
+                invalid_yt_fixed += 1
 
         has_any_metric = any(
             r.get(k) is not None
