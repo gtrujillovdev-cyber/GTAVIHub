@@ -151,9 +151,9 @@ Este formato queda **blindado como directriz obligatoria** para toda la red (`Yo
 
 ## 10. 🚀 Estándar Alfa v2 Blindado: Vision 2-Fases, 4K UHD, Feed 3:4 y Estrategia Multiplataforma (2026-11-26)
 
-1. **Alineación Visual en 2 Fases (`src/guide_story_compiler.py`):**
-   - Toda guía Multi-Beat descarga primero el origen en **4K UHD (`height<=3840`)**, filtra menús/tablas estáticas (`sanitize_gameplay_beats_against_menus()`, preservando siempre `map_location`) y re-narra viendo el proxy montado (`narrate_compiled_beats_from_video()`).
-   - Acto 2 (`map_location`) capado a **`2.0–3.2s`** con paneo/zoom suave (`1.08x`) en Shorts; prioridad a tramos con acción dinámica (disparos, persecuciones, conducción).
+1. **Alineación Visual en 2 Fases (`src/guide_story_compiler.py`, `src/visual_guards.py`):**
+   - Toda guía Multi-Beat descarga primero el origen en **4K UHD (`height<=3840`)**, filtra menús/tablas estáticas (`sanitize_gameplay_beats_against_menus()`, preservando siempre `map_location`) y re-narra viendo el proxy montado (`narrate_compiled_beats_from_video()`), verificando además en esa misma llamada que el proxy compilado no arrastre overlays extranjeros (`compiled_has_foreign_overlay`) ni mezcle mecánicas/entidades (`compiled_mechanic_coherent`), con VTT alineado por beat (`_extract_beat_aligned_transcript()`), anclaje literal al HUD y recorte de silencios **previo** al sondeo de duración en `sync_beats_with_voiceover()` (cero colas mudas).
+   - Acto 2 (`map_location`) capado a **`2.0–3.0s`** con paneo/zoom suave (`1.08x`) en Shorts; prioridad a tramos con acción dinámica (disparos, persecuciones, conducción).
 2. **Safe Zone Cuadrícula `3:4` (`src/video_editor.py`, `src/thumbnail_generator.py`, `src/pipeline.py`):**
    - Marca de agua `VI EXTRA` en **`155px`**, opacidad **`68%`**, posición **`y=262px`**.
    - Portada Frame 0 (`Caspahz Cover`) de **`0.35s`** con título bajado a **`y=16.5%` (`317px`)**.

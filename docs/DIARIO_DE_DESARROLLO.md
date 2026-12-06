@@ -4,6 +4,19 @@ Este documento recoge de forma cronológica los hitos de ingeniería, arquitectu
 
 ---
 
+## [2026-12-06] — Auditoría Creativa de 10 Clips & Auto-Healing Sistémico (`beat_selection_rule` + `narration_prompt_rule`)
+
+Auditoría segundo a segundo (vídeo + audio completo + YouTube Analytics API) sobre los últimos **10 Shorts publicados** (`Yx4Q_62OP9s`..`46CpopZncUU`):
+
+- **Diagnóstico Verificado:**
+  - Nota media `31,5/100` (`0 APPROVE`, `3 REGENERATE`, `7 REJECT`); tráfico `88 %` en `YT_SEARCH` (`356`) frente a `11 %` en `SHORTS` Feed (`46`) y `0` suscriptores ganados en los 10 clips.
+  - En el primer clip post-`2fbe654` (`Yx4Q_62OP9s`) se confirmó `0 %` fuga de voz inglesa, pero persistieron 2 fallos sistémicos: (1) subtítulos ingleses quemados en `0–3 s` del tercio inferior y selección de ventanas incoherentes/mapas con niebla (`7/10` clips); (2) alucinaciones contra el HUD (`BINOCULARS` → «mercancía», `BOOMER LAUNCHER` → «mercancía») + **4 huecos de silencio muerto de `1,0–2,3 s`** al medir `tts_dur` antes de `silenceremove` (`9/10` clips).
+- **2 Parches Quirúrgicos Aplicados (sin romper invariantes):**
+  - **`beat_selection_rule` (`src/visual_guards.py`, `src/guide_story_compiler.py`):** `VISUAL_COMPLIANCE_PROMPT_RULE` cubre ahora subtítulos/captions grandes en inglés y botones `LIKE`/`SUBSCRIBE` en **cualquier** zona de pantalla (incluido tercio inferior); `extract_visual_storyboard_frames()` inspecciona `t=0.8s`; `plan_multi_beat_guide()` exige entidad única, título exacto de 1 sola ubicación y veto a mapas con niebla o pantallas de móvil; `narrate_compiled_beats_from_video()` audita en la misma llamada Vision `compiled_has_foreign_overlay` y `compiled_mechanic_coherent` (con retry de capítulo siguiente en `_compile_from_contiguous_windows()`).
+  - **`narration_prompt_rule` + Trim Pre-Sondeo (`src/guide_story_compiler.py`):** nuevo `_extract_beat_aligned_transcript()` para preservar el VTT de Actos 3 y 4 tardíos; rango dinámico de palabras calibrado a `TTS_RATE` con lectura literal del HUD y veto a llamar «mercancía» a armas/ítems limpios; `sync_beats_with_voiceover()` recorta silencio inicial/final **antes** de sondear `tts_dur` y elimina la cola muda de `2,3 s`.
+
+---
+
 ## [2026-12-06] — Auditoría Forense (API + YouTube Studio) & Plan de Choque 72 h
 
 Auditoría completa sobre `@GTAVIHubExtra` (`UCB35xEmRUm64zgyYOUnqrUg`) cruzando YouTube Data/Analytics API, YouTube Studio Modo Avanzado e inspección real de vídeo/audio de Shorts publicados:

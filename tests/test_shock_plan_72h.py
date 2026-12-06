@@ -146,6 +146,106 @@ class TestShockPlan72h(unittest.TestCase):
             self.assertIn("Ocean Beach showroom", prompt_sent)
             self.assertIn("Suscríbete", prompt_sent)
 
+    def test_visual_compliance_rule_covers_lower_third_english_subs_and_like_buttons(self):
+        from src.visual_guards import VISUAL_COMPLIANCE_PROMPT_RULE
+
+        low = VISUAL_COMPLIANCE_PROMPT_RULE.lower()
+        self.assertIn("tercio inferior", low)
+        self.assertIn("like", low)
+        self.assertIn("subscribe", low)
+        self.assertIn("nunca por subtítulos pequeños nativos", low)
+
+    def test_extract_beat_aligned_transcript_covers_late_beats(self):
+        from src.guide_story_compiler import _extract_beat_aligned_transcript
+
+        segments = [
+            {"start": 1.0, "end": 5.0, "text": "Opening hook mentions Pegassi Tempesta free unlock requirement in Ocean Beach " + ("x" * 350)},
+            {"start": 6.0, "end": 12.0, "text": "More intro chatter about mission prerequisites " + ("y" * 550)},
+            {"start": 40.0, "end": 45.0, "text": "Unrelated middle filler line"},
+            {"start": 81.5, "end": 85.0, "text": "At the Port Gellhorn dock press L1 to claim the Pegassi Tempesta"},
+        ]
+        beats = [
+            {"act": "reward_hook", "start_sec": 2.0, "end_sec": 5.0},
+            {"act": "claim_payoff", "start_sec": 80.0, "end_sec": 86.0},
+        ]
+        ctx = _extract_beat_aligned_transcript(segments, beats, window_start=0.0, window_end=100.0)
+        self.assertIn("Opening hook mentions Pegassi Tempesta", ctx)
+        self.assertIn("Port Gellhorn dock press L1", ctx)
+        self.assertLessEqual(len(ctx), 1800)
+
+    def test_narrate_compiled_beats_rejects_foreign_overlay_or_incoherent_proxy(self):
+        from src import guide_story_compiler as gsc
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            src_mp4 = td_path / "src.mp4"
+            subprocess.run([
+                "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=green:s=640x360:d=6",
+                "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", str(src_mp4),
+            ], check=True, capture_output=True)
+            beats = [
+                {"act": "reward_hook", "start_sec": 0.0, "end_sec": 2.5, "narration_es": "Old 1"},
+                {"act": "claim_payoff", "start_sec": 2.5, "end_sec": 5.0, "narration_es": "Old 2"},
+            ]
+
+            for bad_json in (
+                '{"compiled_has_foreign_overlay": true, "compiled_mechanic_coherent": true, "reject_reason": "Subs EN en 0s", "narrations": ["a", "b"]}',
+                '{"compiled_has_foreign_overlay": false, "compiled_mechanic_coherent": false, "reject_reason": "Mezcla dos coches", "narrations": ["a", "b"]}',
+            ):
+                fake_resp = MagicMock(text=bad_json)
+                with patch.dict("os.environ", {"GEMINI_API_KEY": "fake-key", "TTS_RATE": "+14%"}), \
+                     patch("src.guide_story_compiler.get_gemini_client", return_value=MagicMock()), \
+                     patch("src.guide_story_compiler.generate_content_with_retry", return_value=fake_resp) as mock_gen:
+                    with self.assertRaises(gsc.VisualComplianceRejectedError):
+                        gsc.narrate_compiled_beats_from_video(
+                            source_video=src_mp4,
+                            beats=beats,
+                            title="Test Guide",
+                            work_dir=td_path,
+                        )
+                    prompt_sent = mock_gen.call_args.kwargs["contents"][1]
+                    self.assertIn("PROHIBIDO sustituir armas", prompt_sent)
+                    self.assertIn("palabras)", prompt_sent)
+
+    def test_sync_beats_with_voiceover_trims_before_probing_no_dead_tail(self):
+        from src import guide_story_compiler as gsc
+        from src.dubber import _probe_audio_duration
+
+        async def _fake_synth(text, output_audio, *args, **kwargs):
+            subprocess.run([
+                "ffmpeg", "-y",
+                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=0.6",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2.4",
+                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=1.4",
+                "-filter_complex", "[0:a][1:a][2:a]concat=n=3:v=0:a=1[aout]",
+                "-map", "[aout]", "-c:a", "libmp3lame", "-b:a", "192k", str(output_audio),
+            ], check=True, capture_output=True)
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            out_dub = td_path / "dub.mp3"
+            beats = [
+                {"act": "reward_hook", "start_sec": 0.0, "end_sec": 3.0, "narration_es": "Consigue el tanque gratis en la base."},
+                {"act": "claim_payoff", "start_sec": 10.0, "end_sec": 13.5, "narration_es": "Suscríbete para el próximo secreto de GTA 6."},
+            ]
+            with patch("src.dubber._synthesize_async", side_effect=_fake_synth):
+                synced, ok = gsc.sync_beats_with_voiceover(
+                    beats=beats,
+                    source_duration=60.0,
+                    output_audio_path=out_dub,
+                    work_dir=td_path,
+                    profile="short",
+                )
+            self.assertTrue(ok)
+            self.assertEqual(len(synced), 2)
+            for b in synced:
+                dur = b["end_sec"] - b["start_sec"]
+                self.assertGreaterEqual(dur, 2.2)
+                self.assertLess(dur, 3.1, f"Expected trimmed beat <3.1s (no 4.4s raw dead tail), got {dur}")
+            total_dub = _probe_audio_duration(out_dub)
+            self.assertLess(total_dub, 6.2)
+            self.assertEqual(list(td_path.glob("_beat_*")), [])
+
 
 if __name__ == "__main__":
     unittest.main()

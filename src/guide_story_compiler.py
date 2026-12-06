@@ -210,7 +210,7 @@ def extract_visual_storyboard_frames(
     w_span = max(8.0, w_end - w_start)
 
     frames: List[Tuple[float, Path]] = []
-    start_t = round(w_start + max(0.5, w_span * 0.03), 1)
+    start_t = min(round(w_start + 0.8, 1), round(max(w_start + 0.5, w_end - 2.5), 1))
     end_t = round(max(start_t + 2.0, w_end - max(0.5, w_span * 0.03)), 1)
     step = (end_t - start_t) / max(1, num_frames - 1)
     for i in range(num_frames):
@@ -372,9 +372,12 @@ CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS:
 
 REGLAS ESTRICTAS:
 - OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
+- COHERENCIA DE ENTIDAD ÚNICA Y TÍTULO: Los actos 1, 3, 4, 5 y 6 deben seguir UN ÚNICO vehículo/arma/ubicación/mecánica (jamás mezcles coches o puntos distintos de una recopilación) y mostrar físicamente lo que promete `short_title_es` (PROHIBIDO heredar plurales como "4 zonas" o "todas" si solo compilas 1 ubicación).
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa) siempre que coincidan con la guía real y lo que se narra.
-- PROHIBIDO elegir menús de pausa o tablas de estadísticas en los actos de gameplay (actos 1, 3, 4, 5, 6).
-- Español natural de España, directo, fiel a lo que sale en pantalla, sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
+- PROHIBIDO elegir menús de pausa, pantallas de estadísticas/tablas o interfaz móvil de red social en lugar de mapa o gameplay en los actos 1, 3, 4, 5, 6.
+- PROHIBIDO elegir tramos con subtítulos/captions GRANDES en inglés quemados por el creador (en tercio inferior, centro o superior), rótulos cortados en esquinas superiores ("OCEAN BEACH", etc.), botones animados "LIKE"/"SUBSCRIBE"/"FOLLOW" o transiciones desenfocadas (blur).
+- Para Acto 2 ("map_location"), elige el mapa más limpio y descubierto posible (evita mapas tapados por niebla de guerra si hay otro más claro en la ventana).
+- Español neutro gamer (apto para LatAm y España), directo, fiel a lo que sale en pantalla, sin palabras prohibidas (usa "recompensa" o "mercancía" solo para sustituir drogas/cocaína).
 - {VISUAL_COMPLIANCE_PROMPT_RULE}
 
 Responde SOLO JSON válido:
@@ -408,18 +411,19 @@ TAREA (COHORTE A — ARCO COMPLETO 22-32s):
 Construye una GUÍA COMPLETA Y DINÁMICA de 4 actos (4 cortes reales del vídeo) que sumen entre 22 y 32 segundos totales (la franja donde el algoritmo da más distribución y guardados).
 CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS:
 
-1. Acto 1 "reward_hook" (3.5-4.5s): Muestra la recompensa/secreto en acción 3D pura (cero menús, cero mapa). Primera frase directa nombrando el MODELO/ARMA/CIFRA EXACTA (10-14 palabras, prohibido empezar con "Cómo conseguir este coche").
-2. Acto 2 "map_location" (2.2-3.0s MÁXIMO): Muestra el MAPA con la ubicación exacta y una referencia de zona (7-10 palabras).
-3. Acto 3 "action_steps" (7.5-10.0s): Muestra el recorrido/entrada/ejecución paso a paso en gameplay 3D activo. Explica claramente qué hacer o qué evitar (18-25 palabras).
-4. Acto 4 "claim_payoff" (7.5-10.0s): Recogida/prueba real de la recompensa + consejo extra útil y cierre con pregunta polarizante corta para comentarios (ej: "¿Merece la pena o prefieres otro método? Te leo abajo.").
+1. Acto 1 "reward_hook" (3.5-4.5s): Muestra la recompensa/secreto COMPLETA y reconocible en acción 3D pura (cero menús, cero ruedas de armas borrosas, cero zoom abstracto a una rejilla, cero botones LIKE/SUBSCRIBE y cero subtítulos ingleses quemados). Primera frase directa nombrando el MODELO/ARMA/CIFRA EXACTA desde la primera palabra (10-14 palabras, prohibido empezar con "Cómo conseguir este coche").
+2. Acto 2 "map_location" (2.2-3.0s MÁXIMO): Muestra el MAPA real de Leonida descubierto (sin niebla de guerra si hay uno limpio, NUNCA interfaz de red social en móvil) con la ubicación exacta y barrio (7-10 palabras).
+3. Acto 3 "action_steps" (7.5-10.0s): Muestra el recorrido/entrada/ejecución paso a paso en gameplay 3D activo del MISMO objeto/ubicación del Acto 1. Explica claramente barrio, requisito previo y qué hacer (18-25 palabras).
+4. Acto 4 "claim_payoff" (7.5-10.0s): Recogida/prueba real de la MISMA recompensa + consejo extra útil y cierre con pregunta polarizante corta ligada a la mecánica + llamada a suscribirse como serie (ej: "¿La usarías en tu partida? Suscríbete para el próximo secreto de GTA 6.").
 
 REGLAS ESTRICTAS:
 - OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
+- COHERENCIA DE ENTIDAD ÚNICA Y TÍTULO: Actos 1, 3 y 4 deben seguir UN ÚNICO vehículo/arma/ubicación/mecánica (jamás mezcles dos coches o zonas distintas) y mostrar físicamente la mecánica prometida. `short_title_es` debe reflejar SOLO la única recompensa/zona compilada (PROHIBIDO copiar plurales "4 ZONAS" o "TODAS" si el Short solo enseña 1).
 - Acto 2 ("map_location") DEBE durar entre 2.2s y 3.0s (NUNCA más de 3.2s). Actos 3 y 4 deben durar 7.0-10.5s cada uno para completar el arco 22-32s.
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa).
-- PROHIBIDO elegir menús de pausa, pantallas de estadísticas/tablas o pantallas de carga en los actos 1, 3 y 4.
-- PROHIBIDO elegir tramos con transiciones desenfocadas (blur) o con botones/banners en inglés ajenos ('LIKE', 'SUBSCRIBE', 'FOLLOW') en el tercio inferior.
-- Español neutro gamer (apto para LatAm y España, sin jerga local), tono de jugador real, sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
+- PROHIBIDO elegir menús de pausa, pantallas de estadísticas/tablas, interfaz de móvil o pantallas de carga en los actos 1, 3 y 4.
+- PROHIBIDO elegir tramos con transiciones desenfocadas (blur), flashes quemados, rótulos cortados en esquinas superiores ("OCEAN BEACH", etc.), subtítulos/captions GRANDES en inglés quemados por el creador (tercio inferior, centro o superior) o botones/banners ajenos ('LIKE', 'SUBSCRIBE', 'FOLLOW').
+- Español neutro gamer (apto para LatAm y España, sin jerga local), tono de jugador real, sin palabras prohibidas (usa "recompensa" o "mercancía" SOLO en vez de drogas/cocaína, NUNCA para armas limpias visibles en HUD).
 
 - {VISUAL_COMPLIANCE_PROMPT_RULE}
 
@@ -452,18 +456,19 @@ TAREA:
 Construye una MINI-GUÍA ULTRA-RÁPIDA de 4 actos (4 cortes reales del vídeo) que sumen entre 14 y 18 segundos totales (máxima tasa de completado y retención en TikTok y Shorts).
 CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS (el guion SOLO puede describir lo que realmente ocurre en ese timestamp):
 
-1. Acto 1 "reward_hook" (2.5-3.2s): Elige el timestamp donde se ve CLARAMENTE la recompensa principal (el coche, tanque, arma o dinero) en primer plano 3D. Guion: 1 frase fulminante (7-10 palabras, PROHIBIDO preguntas y PROHIBIDO frases genéricas como "Cómo conseguir este coche"): nombra el MODELO/OBJETO/CIFRA EXACTA desde la primera palabra (ej: "Consigue este tanque gratis en el búnker militar.", "Bugatti Divo gratis sin pagar un dólar.").
-2. Acto 2 "map_location" (2.0-2.6s MÁXIMO ESTRICTO): Elige el timestamp exacto donde aparece el MAPA con la ubicación. Si no hay mapa en ningún fotograma, usa la llegada a la zona. Guion ultra-corto (5-8 palabras máximo, ej: "Ve a este punto exacto del mapa.") para que el mapa NUNCA frene el ritmo.
-3. Acto 3 "action_steps" (4.0-5.2s): Elige el timestamp donde el jugador entra o ejecuta la acción clave en gameplay 3D. Narra exactamente lo que se ve hacer al jugador (9-13 palabras).
-4. Acto 4 "claim_payoff" (4.0-5.2s): Elige el timestamp donde recoge/sube/conduce la recompensa, cerrando con CTA corto orientado a SUSCRIPCIÓN en formato serie (ej: "Suscríbete para la próxima ubicación secreta de GTA 6.").
+1. Acto 1 "reward_hook" (2.5-3.2s): Elige el timestamp donde se ve CLARAMENTE la recompensa principal (coche de cuerpo entero, tanque, arma o dinero) en primer plano 3D (cero ruedas de armas borrosas, cero botones LIKE/SUBSCRIBE y cero subtítulos ingleses quemados). Guion: 1 frase fulminante (7-10 palabras, PROHIBIDO preguntas y PROHIBIDO frases genéricas como "Cómo conseguir este coche"): nombra el MODELO/OBJETO/CIFRA EXACTA desde la primera palabra (ej: "Consigue este tanque gratis en el búnker militar.", "Bugatti Divo gratis sin pagar un dólar.").
+2. Acto 2 "map_location" (2.0-2.6s MÁXIMO ESTRICTO): Elige el timestamp exacto donde aparece el MAPA real de Leonida descubierto (sin niebla de guerra si hay uno limpio; NUNCA interfaz de red social en móvil). Si no hay mapa en ningún fotograma, usa la llegada a la zona. Guion ultra-corto (6-8 palabras máximo, ej: "Ve a este punto exacto en Ocean Beach.") para que el mapa NUNCA frene el ritmo.
+3. Acto 3 "action_steps" (4.0-5.2s): Elige el timestamp donde el jugador entra o ejecuta la acción clave del MISMO objeto/ubicación en gameplay 3D. Narra exactamente barrio, requisito y lo que hace el jugador (11-14 palabras).
+4. Acto 4 "claim_payoff" (4.0-5.2s): Elige el timestamp donde recoge/sube/conduce esa MISMA recompensa, cerrando con CTA corto orientado a SUSCRIPCIÓN en formato serie (ej: "Suscríbete para la próxima ubicación secreta de GTA 6.").
 
 REGLAS ESTRICTAS:
 - OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
+- COHERENCIA DE ENTIDAD ÚNICA Y TÍTULO: Actos 1, 3 y 4 deben seguir UN ÚNICO vehículo/arma/ubicación/mecánica (jamás mezcles dos coches o puntos distintos) y mostrar físicamente la mecánica prometida. `short_title_es` debe reflejar SOLO la única recompensa/zona compilada (PROHIBIDO heredar plurales como "4 ZONAS" o "TODAS" si el Short solo enseña 1).
 - Ritmo de cortes: cada acto entre 2.5s y 4.5s (total 14-19s). Acto 2 ("map_location") DEBE durar entre 2.0s y 2.6s (NUNCA más de 3.0s).
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa) siempre que coincidan con la guía real y lo que se narra.
-- PROHIBIDO elegir tramos con menús de pausa, pantallas de estadísticas/tablas de vehículos, sliders horizontales o pantallas de carga en los actos 1, 3 y 4; esos 3 actos deben ser SIEMPRE gameplay 3D en movimiento.
-- PROHIBIDO elegir tramos con transiciones desenfocadas (blur) o con botones/banners en inglés ajenos ('LIKE', 'SUBSCRIBE', 'FOLLOW') en el tercio inferior.
-- El texto `narration_es` debe ser español neutro gamer (apto para LatAm y España), fiel a lo que sale en pantalla, y sin palabras prohibidas (usa "recompensa" o "mercancía" en vez de drogas/cocaína).
+- PROHIBIDO elegir tramos con menús de pausa, pantallas de estadísticas/tablas de vehículos, sliders horizontales, interfaz de móvil o pantallas de carga en los actos 1, 3 y 4; esos 3 actos deben ser SIEMPRE gameplay 3D en movimiento.
+- PROHIBIDO elegir tramos con transiciones desenfocadas (blur), flashes quemados, rótulos cortados en esquinas superiores ("OCEAN BEACH", etc.), subtítulos/captions GRANDES en inglés quemados por el creador (tercio inferior, centro o superior) o botones/banners ajenos ('LIKE', 'SUBSCRIBE', 'FOLLOW').
+- El texto `narration_es` debe ser español neutro gamer (apto para LatAm y España), fiel a lo que sale en pantalla, y sin palabras prohibidas (usa "recompensa" o "mercancía" SOLO en vez de drogas/cocaína, NUNCA para armas limpias visibles en HUD).
 
 - {VISUAL_COMPLIANCE_PROMPT_RULE}
 
@@ -707,69 +712,93 @@ def sync_beats_with_voiceover(
             if not nar:
                 continue
             raw_mp3 = work_dir / f"_beat_tts_{idx}_{output_audio_path.stem}.mp3"
+            trimmed_mp3 = work_dir / f"_beat_trim_{idx}_{output_audio_path.stem}.mp3"
             padded_mp3 = work_dir / f"_beat_pad_{idx}_{output_audio_path.stem}.mp3"
-            asyncio.run(_synthesize_async(nar, raw_mp3, DEFAULT_TTS_VOICE, rate=tts_rate, pitch=tts_pitch))
-            tts_dur = _probe_audio_duration(raw_mp3)
-            if tts_dur <= 0.5:
-                continue
+            try:
+                asyncio.run(_synthesize_async(nar, raw_mp3, DEFAULT_TTS_VOICE, rate=tts_rate, pitch=tts_pitch))
+                raw_dur = _probe_audio_duration(raw_mp3)
+                if raw_dur <= 0.4:
+                    continue
 
-            is_x_long = (profile or "short").lower() == "x_long"
-            act_name = str(b.get("act") or "").lower()
-            is_map_act = "map" in act_name
-            if idx == len(beats) - 1:
-                pad_tail = 0.25 if is_x_long else 0.06
-            elif is_map_act:
-                pad_tail = 0.22 if is_x_long else 0.12
-            else:
-                pad_tail = 0.28 if is_x_long else (0.16 if idx == 0 else 0.20)
-
-            # Tope para mapa: 2.0-3.2s en Short, 3.0-5.2s en X Long Guide
-            atempo_prefix = ""
-            if is_map_act:
-                map_cap = 5.2 if is_x_long else 3.0
-                map_min = 3.0 if is_x_long else 2.0
-                if tts_dur > (map_cap - 0.15):
-                    spd = min(1.35, round((tts_dur + 0.12) / (map_cap - 0.10), 2))
-                    atempo_prefix = f"atempo={spd},"
-                    tts_dur = tts_dur / spd
-                target_dur = max(map_min, min(map_cap, tts_dur + pad_tail))
-            else:
-                min_act = 4.5 if is_x_long else 2.6
-                target_dur = max(min_act, tts_dur + pad_tail)
-            s = float(b["start_sec"])
-            max_avail = max(2.5, float(source_duration or 600.0) - s - 0.2)
-            if target_dur > max_avail:
-                target_dur = max_avail
-
-            # Recortar silencio inicial y pausas muertas internas del MP3 TTS para arranque instantáneo y ritmo continuo
-            trim_start_filter = (
-                "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB:"
-                "stop_periods=-1:stop_duration=0.28:stop_threshold=-42dB,"
-            )
-            af = f"{trim_start_filter}{atempo_prefix}apad=whole_dur={target_dur:.3f}"
-            if enable_enhancer:
-                af = f"{VOICE_ENHANCER_CHAIN},{af}"
-            cmd_p = [
-                "ffmpeg", "-y", "-i", str(raw_mp3),
-                "-af", af, "-t", f"{target_dur:.3f}",
-                "-c:a", "libmp3lame", "-b:a", "192k", str(padded_mp3),
-            ]
-            r = subprocess.run(cmd_p, capture_output=True, timeout=30)
-            if r.returncode != 0 or not padded_mp3.exists():
-                cmd_p2 = [
+                # Recortar silencio inicial, pausas muertas internas y cola muda ANTES de medir la duración real
+                trim_chain = (
+                    "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB:"
+                    "stop_periods=-1:stop_duration=0.28:stop_threshold=-42dB,"
+                    "areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,areverse"
+                )
+                trim_af = f"{VOICE_ENHANCER_CHAIN},{trim_chain}" if enable_enhancer else trim_chain
+                cmd_trim = [
                     "ffmpeg", "-y", "-i", str(raw_mp3),
-                    "-af", f"apad=whole_dur={target_dur:.3f}", "-t", f"{target_dur:.3f}",
+                    "-af", trim_af,
+                    "-c:a", "libmp3lame", "-b:a", "192k", str(trimmed_mp3),
+                ]
+                r_trim = subprocess.run(cmd_trim, capture_output=True, timeout=30)
+                trimmed_dur = (
+                    _probe_audio_duration(trimmed_mp3)
+                    if (r_trim.returncode == 0 and trimmed_mp3.exists())
+                    else 0.0
+                )
+                if trimmed_dur > 0.4:
+                    src_for_pad = trimmed_mp3
+                    tts_dur = trimmed_dur
+                else:
+                    src_for_pad = raw_mp3
+                    tts_dur = raw_dur
+
+                is_x_long = (profile or "short").lower() == "x_long"
+                act_name = str(b.get("act") or "").lower()
+                is_map_act = "map" in act_name
+                if idx == len(beats) - 1:
+                    pad_tail = 0.25 if is_x_long else 0.05
+                elif is_map_act:
+                    pad_tail = 0.22 if is_x_long else 0.12
+                else:
+                    pad_tail = 0.28 if is_x_long else (0.12 if idx == 0 else 0.15)
+
+                # Tope para mapa: 2.0-3.0s en Short, 3.0-5.2s en X Long Guide
+                atempo_prefix = ""
+                if is_map_act:
+                    map_cap = 5.2 if is_x_long else 3.0
+                    map_min = 3.0 if is_x_long else 2.0
+                    if tts_dur > (map_cap - 0.15):
+                        spd = min(1.35, round((tts_dur + 0.12) / (map_cap - 0.10), 2))
+                        atempo_prefix = f"atempo={spd},"
+                        tts_dur = tts_dur / spd
+                    target_dur = max(map_min, min(map_cap, tts_dur + pad_tail))
+                else:
+                    min_act = 4.5 if is_x_long else 2.2
+                    target_dur = max(min_act, tts_dur + pad_tail)
+                s = float(b["start_sec"])
+                max_avail = max(2.5, float(source_duration or 600.0) - s - 0.2)
+                if target_dur > max_avail:
+                    target_dur = max_avail
+
+                af = f"{atempo_prefix}apad=whole_dur={target_dur:.3f}"
+                if src_for_pad == raw_mp3 and enable_enhancer:
+                    af = f"{VOICE_ENHANCER_CHAIN},{af}"
+                cmd_p = [
+                    "ffmpeg", "-y", "-i", str(src_for_pad),
+                    "-af", af, "-t", f"{target_dur:.3f}",
                     "-c:a", "libmp3lame", "-b:a", "192k", str(padded_mp3),
                 ]
-                subprocess.run(cmd_p2, capture_output=True, timeout=30)
-            raw_mp3.unlink(missing_ok=True)
-            if padded_mp3.exists():
-                tmp_parts.append(padded_mp3)
-                synced_beats.append({
-                    **b,
-                    "start_sec": round(s, 2),
-                    "end_sec": round(s + target_dur, 2),
-                })
+                r = subprocess.run(cmd_p, capture_output=True, timeout=30)
+                if r.returncode != 0 or not padded_mp3.exists():
+                    cmd_p2 = [
+                        "ffmpeg", "-y", "-i", str(src_for_pad),
+                        "-af", f"apad=whole_dur={target_dur:.3f}", "-t", f"{target_dur:.3f}",
+                        "-c:a", "libmp3lame", "-b:a", "192k", str(padded_mp3),
+                    ]
+                    subprocess.run(cmd_p2, capture_output=True, timeout=30)
+                if padded_mp3.exists():
+                    tmp_parts.append(padded_mp3)
+                    synced_beats.append({
+                        **b,
+                        "start_sec": round(s, 2),
+                        "end_sec": round(s + target_dur, 2),
+                    })
+            finally:
+                raw_mp3.unlink(missing_ok=True)
+                trimmed_mp3.unlink(missing_ok=True)
 
         if not tmp_parts:
             return beats, False
@@ -1006,6 +1035,67 @@ def sanitize_gameplay_beats_against_menus(
     return cleaned
 
 
+def _extract_beat_aligned_transcript(
+    segments: List[Dict[str, Any]],
+    beats: List[Dict[str, Any]],
+    window_start: float,
+    window_end: float,
+    max_chars: int = 1800,
+) -> str:
+    """
+    Extrae contexto VTT alineado con la apertura del capítulo (para modelo/requisito)
+    y los alrededores de cada beat compilado (incluidos Actos 3 y 4 tardíos),
+    preservando presupuesto por tramo para que los actos finales nunca queden truncados.
+    """
+    if not segments:
+        return ""
+
+    w_start = max(0.0, float(window_start or 0.0))
+    w_end = max(w_start, float(window_end or 0.0))
+    opening_end = min(w_end, w_start + 18.0) if w_end > w_start else w_start + 18.0
+
+    selected: List[Dict[str, Any]] = []
+    seen_keys = set()
+    used_chars = 0
+
+    def _collect_window(win_s: float, win_e: float, char_budget: int) -> None:
+        nonlocal used_chars
+        bucket_chars = 0
+        for seg in segments:
+            st = float(seg.get("start", 0.0))
+            en = float(seg.get("end", 0.0))
+            if en < win_s or st > win_e:
+                continue
+            txt = str(seg.get("text") or "").strip()
+            if not txt:
+                continue
+            key = (round(st, 2), txt)
+            if key in seen_keys:
+                continue
+            line_len = len(f"[{st:.1f}s] {txt}") + 1
+            if used_chars + line_len > max_chars or bucket_chars + line_len > char_budget:
+                continue
+            seen_keys.add(key)
+            selected.append({"start": st, "text": txt})
+            used_chars += line_len
+            bucket_chars += line_len
+
+    opening_budget = min(550, max(200, max_chars // 3))
+    _collect_window(max(0.0, w_start - 2.0), opening_end, opening_budget)
+
+    n_beats = max(1, len(beats or []))
+    for idx_b, b in enumerate(beats or []):
+        bs = float(b.get("start_sec", 0.0))
+        be = float(b.get("end_sec", bs + 3.0))
+        rem_beats = max(1, n_beats - idx_b)
+        rem_chars = max(0, max_chars - used_chars)
+        beat_budget = max(220, rem_chars // rem_beats)
+        _collect_window(max(0.0, bs - 4.0), be + 4.0, beat_budget)
+
+    selected.sort(key=lambda x: x["start"])
+    return "\n".join(f"[{s['start']:.1f}s] {s['text']}" for s in selected)
+
+
 def narrate_compiled_beats_from_video(
     source_video: Path,
     beats: List[Dict[str, Any]],
@@ -1017,17 +1107,28 @@ def narrate_compiled_beats_from_video(
 ) -> List[Dict[str, Any]]:
     """
     Fase 2 (Alineación Visual 100%):
-    1. Compila un proxy ligero (480p, 8fps, sin audio, ~1-2 MB) con los cortes YA definitivos
+    1. Compila un proxy ligero (480p, 10fps, sin audio, ~1-2 MB) con los cortes YA definitivos
        (después del filtro anti-menús).
     2. Envía ese vídeo real a Gemini Vision (inline video/mp4) con los rangos exactos de cada acto.
-    3. Reescribe `narration_es` de cada acto describiendo EXCLUSIVAMENTE lo que se ve en pantalla
-       en esos segundos exactos (cero desincronización guion <-> imagen).
+    3. Verifica que el proxy no tenga overlays extranjeros ni incoherencia mecánica y reescribe
+       `narration_es` anclado al HUD visible y al VTT real sin huecos mudos.
     """
     if not beats or not source_video or not Path(source_video).exists() or not os.getenv("GEMINI_API_KEY", "").strip():
         return beats
 
     proxy_mp4 = work_dir / f"_vision_proxy_{os.getpid()}.mp4"
     try:
+        is_x_long = (profile or "short").lower() == "x_long"
+        raw_rate = os.getenv("TTS_RATE", "+14%")
+        m_rate = re.search(r"([+-]?\d+)", raw_rate)
+        rate_pct = int(m_rate.group(1)) if m_rate else 0
+        if is_x_long:
+            wps_min, wps_max = (2.4, 2.8)
+        elif rate_pct >= 10:
+            wps_min, wps_max = (2.6, 3.0)
+        else:
+            wps_min, wps_max = (2.3, 2.7)
+
         inputs: List[str] = []
         v_filters: List[str] = []
         concat_v: List[str] = []
@@ -1037,6 +1138,8 @@ def narrate_compiled_beats_from_video(
             s = float(b["start_sec"])
             e = float(b["end_sec"])
             d = max(1.8, e - s)
+            min_w = max(5, int(round(d * wps_min)))
+            max_w = max(min_w + 2, int(round(d * wps_max)))
             inputs.extend(["-ss", f"{s:.2f}", "-t", f"{d + 0.2:.2f}", "-i", str(source_video)])
             v_filters.append(
                 f"[{idx}:v]fps=10,trim=duration={d:.3f},scale=480:272:force_original_aspect_ratio=decrease,"
@@ -1045,7 +1148,7 @@ def narrate_compiled_beats_from_video(
             concat_v.append(f"[v{idx}]")
             act_ranges.append(
                 f"- Acto {idx + 1} (`{b.get('act', 'step')}`): {cur_t:.1f}s a {cur_t + d:.1f}s "
-                f"(duración {d:.1f}s, ~{max(6, int(d * 2.4))} palabras máx)"
+                f"(duración {d:.1f}s, {min_w}-{max_w} palabras)"
             )
             cur_t += d
 
@@ -1072,20 +1175,20 @@ def narrate_compiled_beats_from_video(
             return beats
 
         from google.genai import types
-        is_x_long = (profile or "short").lower() == "x_long"
         is_polarizing = (not is_x_long) and ("polarizing" in (duration_cohort or "").lower())
         if is_x_long:
             cta_rule = 'El último acto debe cerrar con "Guarda este post en marcadores para cuando juegues."'
         elif is_polarizing:
             cta_rule = (
-                'El primer acto debe nombrar el objeto/coche/arma/cifra EXACTA en la primera frase (cero intros genéricas) '
-                'y el último acto debe cerrar con UNA pregunta corta ligada a la recompensa y llamada a suscribirse '
-                '(ej: "¿Lo usarías en tu partida? Suscríbete para el próximo secreto.").'
+                'Acto 1 en pirámide invertida: nombra el objeto/coche/arma/cifra/peligro EXACTO en <1.5s '
+                '(cero intros genéricas ni preguntas retóricas), y Acto 4 cierra con UNA pregunta corta ligada '
+                'a la mecánica vista + llamada a suscribirse como serie '
+                '(ej: "¿Lo usarías en tu partida? Suscríbete para el próximo secreto de GTA 6.").'
             )
         else:
             cta_rule = (
-                'El primer acto debe nombrar el objeto/coche/arma/cifra EXACTA en la primera frase (cero intros genéricas) '
-                'y el último acto debe cerrar invitando a suscribirse como serie '
+                'Acto 1 en pirámide invertida: nombra el objeto/coche/arma/cifra/peligro EXACTO en <1.5s '
+                '(cero intros genéricas ni preguntas retóricas), y Acto 4 cierra invitando a suscribirse como serie '
                 '(ej: "Suscríbete para la próxima ubicación secreta de GTA 6.").'
             )
         clean_transcript_ctx = (transcript_context or "").strip()
@@ -1100,15 +1203,20 @@ def narrate_compiled_beats_from_video(
             "Te adjunto el VÍDEO YA MONTADO Y RECORTADO. Estos son los cortes exactos que vas a ver:\n"
             + "\n".join(act_ranges) + "\n"
             + transcript_block + "\n"
+            "INSPECCIÓN PREVIA DE CALIDAD DEL PROXY (OBLIGATORIA):\n"
+            '- Marca "compiled_has_foreign_overlay": true SOLO si el vídeo montado trae subtítulos/captions GRANDES en inglés editados por el creador, rótulos cortados en esquinas ("OCEAN BEACH", etc.) o botones animados "LIKE"/"SUBSCRIBE" (NUNCA por subtítulos pequeños nativos del juego, HUD o L1/R1).\n'
+            '- Marca "compiled_mechanic_coherent": false SOLO si el montaje mezcla dos coches/objetos distintos o omite por completo la mecánica/recompensa prometida en el título.\n'
+            '- Si rechazas, indica el motivo breve en "reject_reason".\n\n'
             "REGLA DE ORO (OBLIGATORIA):\n"
-            "- EXTRAE DATOS REALES ACCIONABLES de la transcripción original (modelo exacto del vehículo/arma, barrio o zona de Leonida, capítulo/requisito previo y recompensa exacta en dinero/estadísticas) en vez de limitarte a describir fotogramas obvio ('el coche gira en la plataforma').\n"
-            "- Mira cada segundo del vídeo adjunto para garantizar coherencia 100%: si la transcripción y la imagen muestran algo distinto (ej. color del coche o transición), NUNCA contradigas lo que se ve en pantalla.\n"
-            "- PROHIBIDO mencionar objetos, vehículos, lugares o pasos que NO aparezcan ni en la guía real ni en el vídeo de ese acto.\n"
-            "- Español neutro gamer (apto para LatAm y España, tono enérgico y cercano de jugador real; evita modismos locales o repetir 'bólido', usa vocabulario variado y sin palabras prohibidas: usa 'recompensa' o 'mercancía').\n"
-            "- PROHIBIDO repetir el mismo sustantivo (ej. 'furgoneta', 'coche', 'dinero') más de 2 veces en todo el guion: varía vocabulario y usa pronombres naturales.\n"
-            f"- Respeta estrictamente el límite aproximado de palabras de cada acto para que la voz encaje al segundo. {cta_rule}\n\n"
-            f'Responde SOLO JSON válido con exactamente {len(beats)} elementos en orden:\n'
-            '{"narrations": ["texto acto 1", "texto acto 2", ...]}'
+            "- LEE LITERALMENTE EL HUD Y TEXTOS DEL JUEGO EN PANTALLA (ej. `BOOMER LAUNCHER`, `BINOCULARS`, `MARKED BILLS`, nombres de barrios en el mapa como `Port Gellhorn`, `Ocean Beach`, `Vice-Dale County`) y escríbelos correctamente para que la voz no los deforme.\n"
+            "- PROHIBIDO sustituir armas, equipamiento u objetos limpios visibles en el HUD por 'mercancía' o 'recompensa' (reserva 'mercancía'/'recompensa' SOLO para palabras prohibidas de drogas/contrabando).\n"
+            "- EXTRAE DATOS REALES ACCIONABLES de la transcripción original (modelo exacto, barrio/zona de Leonida, capítulo o requisito previo de desbloqueo y recompensa en dinero/estadísticas) en Actos 2 y 3 en lugar de describir fotogramas obvios.\n"
+            "- NUNCA inventes ni ordenes acciones que NO ocurran en el clip ('salta para planear', 'robar' si solo toma foto, 'recoger' si dispara, 'asegurar la mercancía' si saca binoculares).\n"
+            "- PROHIBIDO decir 'en el mapa' si Acto 2 NO muestra un mapa de Leonida real, y PROHIBIDO usar clichés falsos tipo 'antes de que lo parcheen' en ubicaciones fijas.\n"
+            "- Español neutro gamer (apto para LatAm y España, segunda persona directa, sin 'amigos' ni 'yo mismo conseguí', sin repetir 'bólido' ni repetir ningún sustantivo >2 veces).\n"
+            f"- CUMPLE EL RANGO EXACTO DE PALABRAS DE CADA ACTO (no te quedes corto para evitar silencios muertos) y termina la última palabra pegada al cierre. {cta_rule}\n\n"
+            f'Responde SOLO JSON válido con exactamente {len(beats)} elementos en "narrations":\n'
+            '{"compiled_has_foreign_overlay": false, "compiled_mechanic_coherent": true, "reject_reason": "", "narrations": ["texto acto 1", "texto acto 2", ...]}'
         )
         client = get_gemini_client()
         resp = generate_content_with_retry(
@@ -1120,13 +1228,21 @@ def narrate_compiled_beats_from_video(
             config={"response_mime_type": "application/json"},
         )
         data = json.loads(clean_srt_response(resp.text or "{}"))
-        if isinstance(data, list):
+        if isinstance(data, dict):
+            has_foreign = data.get("compiled_has_foreign_overlay") is True
+            mech_ok = data.get("compiled_mechanic_coherent", True) is not False
+            if has_foreign or not mech_ok:
+                rej_reason = str(data.get("reject_reason") or "").strip()
+                raise VisualComplianceRejectedError(
+                    f"Proxy compilado rechazado: foreign_overlay={has_foreign} | "
+                    f"mechanic_coherent={mech_ok} | reason={rej_reason or 'sin detalle'}"
+                )
+            narrs = data.get("narrations") or []
+        elif isinstance(data, list):
             narrs = [
                 (item.get("narration_es") or item.get("text") or "") if isinstance(item, dict) else str(item or "")
                 for item in data
             ]
-        elif isinstance(data, dict):
-            narrs = data.get("narrations") or []
         else:
             narrs = []
         if len(narrs) == len(beats):
@@ -1136,6 +1252,8 @@ def narrate_compiled_beats_from_video(
                 updated.append({**b, "narration_es": clean_n or b.get("narration_es", "")})
             print(f"[✓ GuideCompiler] Guion re-narrado viendo el vídeo montado ({len(updated)} actos 100% alineados).")
             return updated
+    except VisualComplianceRejectedError:
+        raise
     except Exception as exc:
         print(f"[GuideCompiler] Aviso en re-narración sobre vídeo montado: {exc}")
     finally:
@@ -1200,22 +1318,23 @@ def _compile_from_contiguous_windows(
                 continue
             raise
 
-        win_segs = [
-            s for s in (segments or [])
-            if float(s.get("end", 0.0)) >= max(0.0, w_start - 5.0) and float(s.get("start", 0.0)) <= w_end + 5.0
-        ]
-        win_transcript = "\n".join(
-            f"[{s['start']:.1f}s] {s['text']}" for s in win_segs
-        )[:900]
-        grounded_beats = narrate_compiled_beats_from_video(
-            source_video,
-            clean_beats,
-            title,
-            profile=profile,
-            work_dir=work_dir,
-            duration_cohort=duration_cohort,
-            transcript_context=win_transcript,
-        )
+        win_transcript = _extract_beat_aligned_transcript(segments, clean_beats, w_start, w_end)
+        try:
+            grounded_beats = narrate_compiled_beats_from_video(
+                source_video,
+                clean_beats,
+                title,
+                profile=profile,
+                work_dir=work_dir,
+                duration_cohort=duration_cohort,
+                transcript_context=win_transcript,
+            )
+        except VisualComplianceRejectedError as vis_err:
+            if w_idx + 1 < min(3, len(windows)):
+                print(f"[GuideCompiler] Proxy de '{ch_title}' rechazado ({vis_err}); probando siguiente capítulo...")
+                last_vis_err = vis_err
+                continue
+            raise
 
         dub_mp3 = work_dir / f"{video_id}_{tag}_dub.mp3"
         synced_beats, ok_tts = sync_beats_with_voiceover(grounded_beats, dur, dub_mp3, work_dir, profile=profile)
