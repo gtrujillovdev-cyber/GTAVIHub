@@ -98,9 +98,9 @@ Para evitar sobrecalentamiento, estrangulamiento térmico o degradación de los 
    - Barra inferior con acceso rápido a: `[🚀 Forzar Escaneo]`, `[📊 Dashboard]`, `[🎬 Último Clip]`, `[🖥️ Estado Host / GaTDSEQ]`, `[📈 Métricas YouTube]`, `[⚙️ Canales]`, `[🔥 Radar Viral]`, `[🛡️ Modo Co-Pilot]`, `[🧹 Limpiar Temp]`.
 2. **Ingesta Bajo Demanda de Enlaces**:
    - Al pegar cualquier enlace de YouTube o TikTok en el bot, se analizan los metadatos y se despliega un selector interactivo inline (`⚡ Short Hormozi`, `🎙️ Doblaje Neural`, `💬 Solo Subtítulos`).
-3. **Modo Co-Pilot (Puerta de Enlace Humana)**:
-   - Pausa la publicación de cualquier vídeo y envía una vista previa a Telegram con botones `[✅ Aprobar y Publicar]` y `[❌ Descartar y Purgar]`.
-   - Los vídeos aprobados se publican en segundo plano; los descartados purgan automáticamente sus archivos pesados de disco.
+3. **Modo Co-Pilot (Puerta de Enlace Humana + Voz Humana Híbrida 80/20):**
+   - Pausa la publicación de cualquier vídeo y envía una vista previa a Telegram con botones `[✅ Publicar en Todas las Redes]`, `[❌ Descartar y Borrar]` y `[🎙️ Grabar mi voz (20s)]`, junto con el guion listo para leer.
+   - Al responder con una nota de voz en Telegram, `replace_pending_video_voice()` limpia el audio humano (`prepare_human_voiceover()`), re-renderiza desde el vídeo base sin subtítulos quemados sincronizando Karaoke vía `Groq Whisper` y reenvía la vista previa; los vídeos aprobados o descartados purgan automáticamente tanto el vídeo final como el base (`Regla 0 Bytes`).
 4. **Telemetría y Métricas en Vivo**:
    - `/host`: CPU load, RAM real en macOS, almacenamiento libre en SSD, batería y estado del quantitative worker de GaTDSEQ.
    - `/stats`: Suscriptores, visualizaciones y analíticas de los últimos clips mediante YouTube Data API v3 (`token.json`).

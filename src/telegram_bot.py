@@ -30,6 +30,7 @@ from .copilot import (
     set_copilot_enabled,
     approve_and_publish_video,
     reject_and_purge_video,
+    get_pending_video,
     get_all_pending_videos
 )
 from .channels import (
@@ -438,13 +439,16 @@ def get_url_ingest_keyboard(token_id: str, recommended_opt: str = "short") -> Di
     }
 
 def get_copilot_approval_keyboard(video_id: str, original_url: Optional[str] = None) -> Dict[str, Any]:
-    """Teclado interactivo de aprobación/descarte en modo Co-Pilot con enlaces limpios."""
+    """Teclado interactivo de aprobación/descarte en modo Co-Pilot con enlaces limpios y doblaje humano."""
     source_url = original_url or f"https://www.youtube.com/watch?v={video_id}"
     return {
         "inline_keyboard": [
             [
                 {"text": "✅ Publicar en Todas las Redes", "callback_data": f"copilot:approve:{video_id}"},
                 {"text": "❌ Descartar y Borrar", "callback_data": f"copilot:reject:{video_id}"}
+            ],
+            [
+                {"text": "🎙️ Grabar mi voz (20s)", "callback_data": f"copilot:voice:{video_id}"}
             ],
             [
                 {"text": "👁️ Ver Fuente Original en YouTube", "url": source_url}
@@ -607,6 +611,79 @@ def execute_bot_restart():
 # 3. NOTIFICACIONES Y GESTIÓN DE CO-PILOT
 # ═══════════════════════════════════════════════════════════════════
 
+VOICE_OVERRIDE_STATE: Dict[str, Any] = {"video_id": None, "set_at": 0.0}
+
+
+def download_telegram_file(file_id: str, dest_path: Path) -> bool:
+    """Descarga un archivo adjunto de Telegram (ej. nota de voz .ogg) vía getFile API."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or TELEGRAM_BOT_TOKEN
+    if not token or not file_id:
+        return False
+    try:
+        r_info = requests.get(get_api_url("getFile"), params={"file_id": file_id}, timeout=15)
+        if r_info.status_code != 200:
+            return False
+        file_path = (r_info.json().get("result") or {}).get("file_path")
+        if not file_path:
+            return False
+        dl_url = f"https://api.telegram.org/file/bot{token}/{file_path}"
+        r_dl = requests.get(dl_url, timeout=30)
+        if r_dl.status_code != 200 or not r_dl.content:
+            return False
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        dest_path.write_bytes(r_dl.content)
+        return dest_path.exists() and dest_path.stat().st_size > 200
+    except Exception as e:
+        print(f"[Telegram] Error descargando archivo {file_id}: {e}")
+        return False
+
+
+def run_human_voice_override_in_background(video_id: str, file_id: str):
+    """Descarga la nota de voz de Telegram, re-renderiza el Short con voz humana y reenvía preview."""
+    from .config import TEMP_DIR
+    from .copilot import replace_pending_video_voice, set_pending_awaiting_voice
+
+    ogg_path = TEMP_DIR / f"tg_voice_{video_id}_{int(time.time())}.ogg"
+    try:
+        send_telegram_alert(
+            f"🎙️ *Nota de voz recibida para `{video_id}`.*\n"
+            "Aplicando EQ de estudio, subtítulos Karaoke con Groq Whisper y re-renderizando..."
+        )
+        if not download_telegram_file(file_id, ogg_path):
+            set_pending_awaiting_voice(video_id, False)
+            send_telegram_alert(f"❌ No se pudo descargar la nota de voz para `{video_id}`.")
+            return
+
+        res = replace_pending_video_voice(video_id, ogg_path)
+        if not res:
+            set_pending_awaiting_voice(video_id, False)
+            send_telegram_alert(
+                f"❌ No se pudo re-renderizar `{video_id}` con tu voz "
+                "(comprueba que el vídeo sigue pendiente y tiene base limpia)."
+            )
+            return
+
+        thumb_p = Path(res["thumbnail"]) if res.get("thumbnail") else None
+        out_p = Path(res["output_video"]) if res.get("output_video") else None
+        send_copilot_approval_request(
+            video_id=video_id,
+            title=res.get("title", video_id),
+            creator=res.get("creator_name", "Rockstar Games"),
+            thumbnail_path=thumb_p if thumb_p and thumb_p.exists() else None,
+            is_short=bool(res.get("is_short", True)),
+            mode="dub",
+            hook_text=res.get("hook_text", ""),
+            original_url=res.get("original_url"),
+            video_path=out_p if out_p and out_p.exists() else None,
+            voice_source="human_telegram",
+        )
+    except Exception as e:
+        set_pending_awaiting_voice(video_id, False)
+        send_telegram_alert(f"❌ Error aplicando voz humana a `{video_id}`: {e}")
+    finally:
+        ogg_path.unlink(missing_ok=True)
+
+
 def send_copilot_approval_request(
     video_id: str,
     title: str,
@@ -616,31 +693,47 @@ def send_copilot_approval_request(
     mode: str = "subs",
     hook_text: str = "",
     original_url: Optional[str] = None,
-    video_path: Optional[Path] = None
+    video_path: Optional[Path] = None,
+    script_text: str = "",
+    voice_source: str = "",
 ) -> bool:
     """Envía la previsualización del vídeo real (o miniatura) con formato claro y enlaces directos."""
     clean_title = str(title).replace("*", "").replace("`", "").replace("_", " ").strip()
     clean_creator = str(creator or "Rockstar Games").replace("*", "").replace("`", "").replace("_", " ").strip()
     clean_hook = str(hook_text or "GTA 6").replace("*", "").replace("`", "").replace("_", " ").strip()
 
-    mode_label = {
-        "gameplay": "🎮 Audio Real del Juego (Sin voz encima)",
-        "dub": "🎙️ Doblaje Neural en Español",
-        "subs": "💬 Subtítulos Pop Karaoke",
-        "clean": "⚡ Vídeo Original Limpio"
-    }.get(mode.lower(), f"🎬 {mode.capitalize()}")
+    if voice_source == "human_telegram":
+        mode_label = "🎙️ Voz Humana Real (Telegram)"
+    else:
+        mode_label = {
+            "gameplay": "🎮 Audio Real del Juego (Sin voz encima)",
+            "dub": "🎙️ Doblaje Neural en Español",
+            "subs": "💬 Subtítulos Pop Karaoke",
+            "clean": "⚡ Vídeo Original Limpio"
+        }.get(mode.lower(), f"🎬 {mode.capitalize()}")
 
     from .config import COPILOT_AUTO_APPROVE_SECONDS
     veto_line = (
         f"⏳ *Auto-publicación en {COPILOT_AUTO_APPROVE_SECONDS}s si no vetas.*\n"
         if COPILOT_AUTO_APPROVE_SECONDS > 0 else ""
     )
+    script_block = ""
+    if script_text and voice_source != "human_telegram":
+        clean_script = str(script_text).replace("*", "").replace("`", "").replace("_", " ").strip()
+        if len(clean_script) > 260:
+            clean_script = clean_script[:257].rstrip() + "..."
+        script_block = (
+            f"🗣️ *Guion listo (20s):*\n_{clean_script}_\n"
+            "🎙️ _Pulsa Grabar mi voz o envía nota de voz para sustituir el TTS._\n\n"
+        )
+
     caption = (
         "🎬 *VISTA PREVIA DE CLIP EDITADO*\n\n"
         f"📌 *Título:* {clean_title[:80]}\n"
         f"👤 *Creador original:* {clean_creator[:40]}\n"
         f"🎯 *Gancho:* {clean_hook[:35]}\n"
         f"⚙️ *Estilo de edición:* {mode_label}\n\n"
+        f"{script_block}"
         "🔗 *Enlaces rápidos de tus canales:*\n"
         "• [YouTube Shorts](https://www.youtube.com/@gtavihubextra/shorts) | "
         "[TikTok](https://www.tiktok.com/@gtavihubextra) | "
@@ -648,6 +741,8 @@ def send_copilot_approval_request(
         f"{veto_line}"
         "👇 *¿Publicar ahora en tus redes?*"
     )
+    if len(caption) > 1020:
+        caption = caption[:1017].rstrip() + "..."
     keyboard = get_copilot_approval_keyboard(video_id, original_url=original_url)
 
     # 1. Enviar siempre el archivo de vídeo (send_telegram_video adapta automáticamente >44MB a 1080p)
@@ -1148,6 +1243,27 @@ def handle_callback_query(cq: Dict[str, Any]):
         t.start()
         return
 
+    if data.startswith("copilot:voice:"):
+        video_id = data.split(":", 2)[2]
+        from .copilot import get_pending_video, set_pending_awaiting_voice
+        pending_item = get_pending_video(video_id)
+        if not pending_item or pending_item.get("status") == "publishing":
+            answer_callback_query(cq_id, "Este vídeo ya no está disponible para editar voz.")
+            return
+        VOICE_OVERRIDE_STATE["video_id"] = video_id
+        VOICE_OVERRIDE_STATE["set_at"] = time.time()
+        set_pending_awaiting_voice(video_id, True)
+        answer_callback_query(cq_id, "Listo: envía ahora tu nota de voz (15-25s).")
+        full_script = str(pending_item.get("script_text") or "").replace("*", "").replace("`", "").strip()
+        script_display = full_script if full_script else "(Sin guion previo: improvisa 15-22s explicando el secreto y el mapa)."
+        send_telegram_alert(
+            f"🎙️ *MODO VOZ HUMANA ACTIVO — `{video_id}`*\n\n"
+            f"Mantén pulsado el micrófono y graba tu nota de voz (15–25s) leyendo o improvisando:\n\n"
+            f"_{script_display}_\n\n"
+            "✨ _En cuanto la envíes, limpiaré el audio, sincronizaré los subtítulos Karaoke y te reenviaré el vídeo listo para publicar._"
+        )
+        return
+
     if data.startswith("copilot:reject:"):
         video_id = data.split(":", 2)[2]
         answer_callback_query(cq_id, "Descartando vídeo...")
@@ -1515,13 +1631,47 @@ def start_telegram_bot_daemon():
                         handle_callback_query(cq)
                     continue
 
-                # 2. Procesar Mensajes de Texto y Teclado Persistente
+                # 2. Procesar Notas de Voz (Doblaje Humano Híbrido 80/20 en Co-Pilot) y Mensajes de Texto
                 msg = upd.get("message", {})
                 chat = msg.get("chat", {})
                 chat_id = str(chat.get("id", ""))
                 text = msg.get("text", "").strip()
 
-                if str(chat_id) != str(allowed_chat_id) or not text:
+                if str(chat_id) != str(allowed_chat_id):
+                    continue
+
+                voice_obj = msg.get("voice") or msg.get("audio")
+                if voice_obj and voice_obj.get("file_id"):
+                    target_vid = None
+                    if (
+                        VOICE_OVERRIDE_STATE.get("video_id")
+                        and (time.time() - float(VOICE_OVERRIDE_STATE.get("set_at") or 0.0)) < 900.0
+                    ):
+                        cand_v = get_pending_video(VOICE_OVERRIDE_STATE["video_id"])
+                        if cand_v and cand_v.get("status") != "publishing":
+                            target_vid = VOICE_OVERRIDE_STATE["video_id"]
+                    if not target_vid:
+                        active_pending = [
+                            p for p in get_all_pending_videos()
+                            if p.get("status") != "publishing" and p.get("video_id")
+                        ]
+                        if len(active_pending) == 1:
+                            target_vid = active_pending[0]["video_id"]
+                    if target_vid:
+                        VOICE_OVERRIDE_STATE["video_id"] = None
+                        threading.Thread(
+                            target=run_human_voice_override_in_background,
+                            args=(target_vid, voice_obj["file_id"]),
+                            daemon=True,
+                        ).start()
+                    else:
+                        send_telegram_alert(
+                            "ℹ️ *Recibí tu nota de voz*, pero no hay un único clip pendiente seleccionado.\n"
+                            "Pulsa primero *🎙️ Grabar mi voz (20s)* en el clip que quieras doblar."
+                        )
+                    continue
+
+                if not text:
                     continue
 
                 # A) Detección de URLs pegadas para ingesta inmediata (no bloquear el loop mientras yt-dlp analiza)

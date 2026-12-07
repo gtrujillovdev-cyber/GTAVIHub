@@ -1278,6 +1278,7 @@ def render_final_video(
     caspahz_style: bool = False,
     cover_image_path: Optional[Path] = None,
     cover_duration_sec: float = 0.0,
+    cut_sfx_timestamps: Optional[List[float]] = None,
 ) -> bool:
     """
     Ensamblaje viral definitivo con KARAOKE GLOW, GANCHO SUPERIOR (0-2.5s) y ENCUADRE INTELIGENTE:
@@ -1538,13 +1539,28 @@ def render_final_video(
             input_idx += 1
             print(f"[*] Mezclando pista ambiental sutil: {chosen_ambient.name} (-22 dB)")
 
-    # Micro-SFX de impacto inicial en t=0.0s para frenar el scroll sin cargar CPU
+    # Micro-SFX de impacto inicial en t=0.0s para frenar el scroll (activo también en Caspahz sin titular superior)
     sfx_idx = None
+    enable_hook_sfx = os.getenv("ENABLE_HOOK_SFX", "true").lower() in ("true", "1", "yes")
     sfx_file = BASE_DIR / "assets" / "audio" / "sfx" / "hook_impact.wav"
-    if hook_png and is_vertical and sfx_file.exists():
+    if enable_hook_sfx and is_vertical and sfx_file.exists():
         cmd.extend(["-i", str(sfx_file)])
         sfx_idx = input_idx
         input_idx += 1
+
+    # Micro-SFX sutil de transición entre actos (Acto 1 -> Acto 2) para patrón de retención en Caspahz
+    cut_sfx_idx = None
+    cut_sfx_ts: List[float] = []
+    enable_cut_sfx = os.getenv("ENABLE_CUT_SFX", "true").lower() in ("true", "1", "yes")
+    cut_sfx_file = BASE_DIR / "assets" / "audio" / "sfx" / "cut_whoosh.wav"
+    if enable_cut_sfx and is_vertical and caspahz_style and cut_sfx_file.exists() and float(v_dur or 0.0) >= 6.0:
+        raw_ts = cut_sfx_timestamps if cut_sfx_timestamps is not None else ([2.8] if dub_idx is not None else [])
+        max_ts = max(0.5, float(v_dur or 0.0) - 1.0)
+        cut_sfx_ts = [round(float(t), 2) for t in raw_ts if 0.5 <= float(t) <= max_ts][:2]
+        if cut_sfx_ts:
+            cmd.extend(["-i", str(cut_sfx_file)])
+            cut_sfx_idx = input_idx
+            input_idx += 1
 
     # Construcción de la cadena de mezcla de audio: por defecto se silencia 100% el audio original al doblar
     # (evita fuga de voz inglesa en las pausas del TTS); solo ducking legacy si MUTE_ORIGINAL_ON_DUB=false.
@@ -1611,10 +1627,28 @@ def render_final_video(
         else:
             audio_filter = "[0:a]highpass=f=60,lowpass=f=15500[a_mix]"
 
+    sfx_streams: List[str] = []
     if sfx_idx is not None:
+        audio_filter += f";[{sfx_idx}:a]volume=0.16[sfx_hook]"
+        sfx_streams.append("[sfx_hook]")
+    if cut_sfx_idx is not None and cut_sfx_ts:
+        if len(cut_sfx_ts) == 1:
+            ms0 = int(round(cut_sfx_ts[0] * 1000))
+            audio_filter += f";[{cut_sfx_idx}:a]adelay={ms0}|{ms0},volume=0.11[sfx_cut0]"
+            sfx_streams.append("[sfx_cut0]")
+        else:
+            split_labels = "".join(f"[cs{i}]" for i in range(len(cut_sfx_ts)))
+            audio_filter += f";[{cut_sfx_idx}:a]asplit={len(cut_sfx_ts)}{split_labels}"
+            for i, ts_val in enumerate(cut_sfx_ts):
+                ms_i = int(round(ts_val * 1000))
+                audio_filter += f";[cs{i}]adelay={ms_i}|{ms_i},volume=0.11[sfx_cut{i}]"
+                sfx_streams.append(f"[sfx_cut{i}]")
+
+    if sfx_streams:
+        n_mix = 1 + len(sfx_streams)
         audio_filter += (
-            f";[{sfx_idx}:a]volume=0.16[sfx_hook];"
-            f"[a_mix][sfx_hook]amix=inputs=2:duration=first:normalize=false,loudnorm=I=-14:LRA=7:TP=-1.5,aresample=48000[aout]"
+            f";[a_mix]{''.join(sfx_streams)}amix=inputs={n_mix}:duration=first:normalize=false,"
+            f"loudnorm=I=-14:LRA=7:TP=-1.5,aresample=48000[aout]"
         )
     else:
         audio_filter += ";[a_mix]loudnorm=I=-14:LRA=7:TP=-1.5,aresample=48000[aout]"

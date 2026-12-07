@@ -132,20 +132,36 @@ def stage_pending_video(
     publish_all: bool = False,
     privacy_status: str = "private",
     stagger_delay: int = 12,
-    keep_local_video: bool = False
+    keep_local_video: bool = False,
+    base_video_path: Optional[Path] = None,
+    script_text: str = "",
+    render_options: Optional[Dict[str, Any]] = None,
 ) -> Path:
     """Guarda un vídeo renderizado en espera de revisión humana antes de publicar."""
     PENDING_DIR.mkdir(parents=True, exist_ok=True)
     item_file = PENDING_DIR / f"{video_id}.json"
-    
+
+    staged_base_str = None
+    if base_video_path and Path(base_video_path).exists():
+        staged_base = PENDING_DIR / f"{video_id}_base.mp4"
+        try:
+            shutil.copy2(str(base_video_path), str(staged_base))
+            staged_base_str = str(staged_base.resolve())
+        except Exception as e:
+            print(f"[Co-Pilot] Aviso preservando vídeo base para doblaje humano: {e}")
+
     payload = {
         "video_id": video_id,
         "original_url": original_url,
         "original_title": original_title,
         "creator_name": creator_name,
         "output_video": str(output_video_path.resolve()),
+        "base_video": staged_base_str,
         "thumbnail": str(thumbnail_path.resolve()) if thumbnail_path and thumbnail_path.exists() else None,
         "metadata": metadata,
+        "script_text": (script_text or "").strip(),
+        "render_options": render_options or {},
+        "awaiting_human_voice": False,
         "is_short": is_short,
         "mode": mode,
         "publish_all": publish_all,
@@ -374,6 +390,13 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
     if (uploaded_yt_id or has_published_any) and not keep_local_video:
         clean_uploaded_video_file(video_path)
 
+    base_video_str = data.get("base_video")
+    if base_video_str:
+        try:
+            Path(base_video_str).unlink(missing_ok=True)
+        except Exception:
+            pass
+
     # Eliminar staging
     if staged_file.exists():
         staged_file.unlink()
@@ -393,10 +416,17 @@ def reject_and_purge_video(video_id: str) -> bool:
 
     video_path = Path(data.get("output_video", ""))
     thumb_path = Path(data.get("thumbnail", ""))
+    base_video_str = data.get("base_video")
 
     if video_path.exists():
         try:
             video_path.unlink()
+        except Exception:
+            pass
+
+    if base_video_str:
+        try:
+            Path(base_video_str).unlink(missing_ok=True)
         except Exception:
             pass
 
@@ -438,7 +468,7 @@ def check_and_auto_approve_expired_videos(timeout_minutes: int = COPILOT_AUTO_AP
     approved = []
     now = datetime.now()
     for item in pending:
-        if item.get("status") == "publishing":
+        if item.get("status") == "publishing" or item.get("awaiting_human_voice"):
             continue
         retry_after = float(item.get("retry_after") or 0.0)
         if retry_after > time.time():
@@ -488,7 +518,7 @@ def schedule_auto_approve_if_pending(
 
     def _worker():
         pending = get_pending_video(video_id)
-        if not pending or pending.get("status") == "publishing":
+        if not pending or pending.get("status") == "publishing" or pending.get("awaiting_human_voice"):
             return
         print(f"[Co-Pilot] ⏱️ Ventana de veto de {delay}s expirada sin rechazo para {video_id}. Publicando automáticamente...")
         res = approve_and_publish_video(video_id)
@@ -533,3 +563,97 @@ def recover_stale_pending_approvals(max_age_minutes: int = 30) -> int:
         except Exception:
             pass
     return recovered
+
+
+def set_pending_awaiting_voice(video_id: str, awaiting: bool = True) -> bool:
+    """Marca o desmarca un vídeo pendiente como esperando nota de voz humana (pausa auto-aprobación)."""
+    item_file = PENDING_DIR / f"{video_id}.json"
+    if not item_file.exists():
+        return False
+    try:
+        data = json.loads(item_file.read_text(encoding="utf-8"))
+        data["awaiting_human_voice"] = bool(awaiting)
+        item_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        return True
+    except Exception:
+        return False
+
+
+def replace_pending_video_voice(video_id: str, raw_voice_path: Path) -> Optional[Dict[str, Any]]:
+    """
+    Sustituye la locución TTS de un vídeo pendiente en Co-Pilot por una nota de voz humana real:
+    1. Procesa el audio humano (EQ estudio + recorte de silencios) vía `prepare_human_voiceover`.
+    2. Re-renderiza desde `base_video` limpio sin subtítulos quemados, sincronizando nuevos
+       subtítulos Pop Karaoke palabra a palabra vía Groq Whisper en `render_final_video`.
+    3. Actualiza el JSON en `pending_approvals` y purga temporales (Regla 0 Bytes).
+    """
+    from .dubber import prepare_human_voiceover
+    from .video_editor import render_final_video, _probe_duration
+
+    raw_voice_path = Path(raw_voice_path)
+    TEMP_DIR.mkdir(parents=True, exist_ok=True)
+    human_mp3 = TEMP_DIR / f"{video_id}_human_voice.mp3"
+    try:
+        data = get_pending_video(video_id)
+        if not data:
+            print(f"[Co-Pilot Voice] Vídeo pendiente no encontrado: {video_id}")
+            return None
+
+        base_str = data.get("base_video")
+        base_video = Path(base_str) if base_str else None
+        if not base_video or not base_video.exists():
+            print(f"[Co-Pilot Voice] No existe base_video limpio para re-renderizar {video_id}.")
+            return None
+
+        if not prepare_human_voiceover(raw_voice_path, human_mp3):
+            print(f"[Co-Pilot Voice] Error procesando nota de voz humana para {video_id}.")
+            return None
+
+        out_video = Path(data["output_video"])
+        out_video.parent.mkdir(parents=True, exist_ok=True)
+        ropts = data.get("render_options") or {}
+        ok = render_final_video(
+            input_video=base_video,
+            output_video=out_video,
+            srt_subtitles=None,
+            dub_audio=human_mp3,
+            force_short_format=bool(data.get("is_short", True)),
+            hook_text=str(ropts.get("hook_text") or ""),
+            is_official_content=bool(ropts.get("is_official_content", False)),
+            archetype=str(ropts.get("archetype") or ""),
+            format_preset=ropts.get("format_preset"),
+            context_badge=str(ropts.get("context_badge") or ""),
+            caspahz_style=bool(ropts.get("caspahz_style", True)),
+        )
+        if not ok or not out_video.exists():
+            print(f"[Co-Pilot Voice] Falló re-renderizado con voz humana para {video_id}.")
+            return None
+
+        new_dur = _probe_duration(out_video)
+        meta = dict(data.get("metadata") or {})
+        meta["voice_source"] = "human_telegram"
+        meta["has_voiceover"] = True
+        if new_dur > 0:
+            meta["duration_sec"] = round(float(new_dur), 1)
+        data["metadata"] = meta
+        data["mode"] = "dub"
+        data["awaiting_human_voice"] = False
+
+        item_file = PENDING_DIR / f"{video_id}.json"
+        item_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        return {
+            "video_id": video_id,
+            "output_video": str(out_video),
+            "title": meta.get("title") or data.get("original_title", video_id),
+            "creator_name": data.get("creator_name", "Rockstar Games"),
+            "original_url": data.get("original_url"),
+            "thumbnail": data.get("thumbnail"),
+            "is_short": bool(data.get("is_short", True)),
+            "hook_text": str(ropts.get("hook_text") or ""),
+            "duration_sec": round(float(new_dur), 1) if new_dur > 0 else None,
+            "voice_source": "human_telegram",
+        }
+    finally:
+        raw_voice_path.unlink(missing_ok=True)
+        human_mp3.unlink(missing_ok=True)

@@ -4,6 +4,19 @@ Este documento recoge de forma cronológica los hitos de ingeniería, arquitectu
 
 ---
 
+## [2026-12-07] — Modelo Híbrido 80/20 (Opción 2): Voz Humana en 20s vía Telegram Co-Pilot + Micro-SFX en Caspahz
+
+Tras el estudio de mercado de clipping 2026 (YouTube *Inauthentic Content* / TikTok *Unoriginal Content*) y para romper el techo de `~224` vistas en TikTok y `11 %` Shorts Feed en YouTube sin perder la automatización 24/7 ni sumar costes (`€0/mes`):
+
+- **Doblaje humano opcional en 1 clic desde Telegram (`src/dubber.py`, `src/copilot.py`, `src/pipeline.py`, `src/telegram_bot.py`):**
+  - `stage_pending_video()` preserva el vídeo base limpio (`data/pending_approvals/<id>_base.mp4`) sin subtítulos quemados y el guion listo para leer (`script_text`), purgándolos automáticamente al aprobar o descartar (`Regla 0 Bytes`).
+  - Nuevo botón `🎙️ Grabar mi voz (20s)` (`copilot:voice:<id>`) + recepción directa de notas de voz `.ogg` en el bot de Telegram: `prepare_human_voiceover()` aplica EQ/compresión/loudnorm de estudio y recorte de silencios, y `replace_pending_video_voice()` re-renderiza desde el vídeo base con subtítulos Pop Karaoke sincronizados palabra a palabra mediante `Groq Whisper` devolviendo la nueva vista previa lista para publicar.
+- **Micro-diseño sonoro en modo Caspahz (`assets/audio/sfx/cut_whoosh.wav`, `src/video_editor.py`):**
+  - Desbloqueado `hook_impact.wav` (`t=0.0s`, `ENABLE_HOOK_SFX=true`) en Shorts verticales incluso con `caspahz_style=True` (`hook_png=None`) y añadido `cut_whoosh.wav` sutil (`ENABLE_CUT_SFX=true`, `adelay=2800ms`, `volume=0.11`) en la transición de apertura, manteniendo `MUTE_ORIGINAL_ON_DUB=true`.
+- **Cobertura de pruebas:** nueva suite `tests/test_hybrid_voice_copilot.py` (5/5).
+
+---
+
 ## [2026-12-06] — Auditoría Creativa de 10 Clips & Auto-Healing Sistémico (`beat_selection_rule` + `narration_prompt_rule`)
 
 Auditoría segundo a segundo (vídeo + audio completo + YouTube Analytics API) sobre los últimos **10 Shorts publicados** (`Yx4Q_62OP9s`..`46CpopZncUU`):

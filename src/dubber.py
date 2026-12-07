@@ -259,3 +259,53 @@ def generate_voiceover(
         if raw_tts_path.exists():
             raw_tts_path.unlink(missing_ok=True)
         return False
+
+
+def prepare_human_voiceover(input_audio: Path, output_mp3: Path) -> bool:
+    """
+    Procesa una nota de voz humana (p. ej. .ogg Opus de Telegram, .mp3, .m4a, .wav):
+    aplica EQ/compresión/loudnorm de estudio (VOICE_ENHANCER_CHAIN) y recorta silencios
+    iniciales, pausas muertas internas y cola muda final para generar un MP3 48kHz listo
+    para sincronización karaoke con Groq Whisper.
+    """
+    input_audio = Path(input_audio)
+    output_mp3 = Path(output_mp3)
+    if not input_audio.exists():
+        return False
+
+    output_mp3.parent.mkdir(parents=True, exist_ok=True)
+    enable_enhancer = os.getenv("ENABLE_VOICE_ENHANCER", "true").lower() in ("true", "1", "yes")
+    trim_chain = (
+        "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB:"
+        "stop_periods=-1:stop_duration=0.30:stop_threshold=-42dB,"
+        "areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,areverse"
+    )
+    af_primary = f"{VOICE_ENHANCER_CHAIN},{trim_chain}" if enable_enhancer else trim_chain
+
+    try:
+        cmd_primary = [
+            "ffmpeg", "-y", "-i", str(input_audio),
+            "-af", af_primary,
+            "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "192k",
+            str(output_mp3),
+        ]
+        res = subprocess.run(cmd_primary, capture_output=True, timeout=45)
+        if res.returncode == 0 and output_mp3.exists() and _probe_audio_duration(output_mp3) > 0.4:
+            print(f"[✓] Voz humana procesada ({_probe_audio_duration(output_mp3):.1f}s) -> {output_mp3.name}")
+            return True
+
+        # Fallback seguro: enhancer sin silenceremove o transcodificación directa
+        fb_args = ["-af", VOICE_ENHANCER_CHAIN] if enable_enhancer else []
+        cmd_fb = [
+            "ffmpeg", "-y", "-i", str(input_audio),
+            *fb_args,
+            "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "192k",
+            str(output_mp3),
+        ]
+        res_fb = subprocess.run(cmd_fb, capture_output=True, timeout=45)
+        if res_fb.returncode == 0 and output_mp3.exists() and _probe_audio_duration(output_mp3) > 0.4:
+            print(f"[✓] Voz humana procesada (fallback, {_probe_audio_duration(output_mp3):.1f}s) -> {output_mp3.name}")
+            return True
+    except Exception as e:
+        print(f"[!] Error procesando voz humana: {e}")
+    return False

@@ -1086,6 +1086,20 @@ def process_single_video(
         effective_copilot = copilot_mode
     if effective_copilot:
         print(f"[*] Modo Co-Pilot ACTIVO: Pausando publicación a la espera de aprobación en Telegram...")
+        script_text = ""
+        try:
+            if multi_beat_active and isinstance(_mb_plan, dict) and _mb_plan.get("beats"):
+                script_text = "\n".join(
+                    str(b.get("narration_es") or "").strip()
+                    for b in _mb_plan["beats"]
+                    if str(b.get("narration_es") or "").strip()
+                )
+            elif render_srt and Path(render_srt).exists():
+                from .dubber import extract_text_from_srt
+                script_text = extract_text_from_srt(Path(render_srt))
+        except Exception:
+            script_text = ""
+
         stage_pending_video(
             video_id=video_id,
             original_url=url,
@@ -1112,7 +1126,17 @@ def process_single_video(
             publish_all=publish_all,
             privacy_status=privacy_status,
             stagger_delay=stagger_delay,
-            keep_local_video=keep_local_video
+            keep_local_video=keep_local_video,
+            base_video_path=video_path if video_path and Path(video_path).exists() else None,
+            script_text=script_text,
+            render_options={
+                "caspahz_style": bool(is_caspahz_guide),
+                "format_preset": target_preset,
+                "hook_text": hook_text,
+                "archetype": archetype,
+                "is_official_content": bool(is_official_content),
+                "context_badge": metadata.get("context_badge", ""),
+            },
         )
         # Limpieza estricta de archivos temporales
         clean_temp_directory(video_id)
@@ -1132,7 +1156,8 @@ def process_single_video(
                 mode=mode,
                 hook_text=hook_text,
                 original_url=url,
-                video_path=output_path if output_path and output_path.exists() else None
+                video_path=output_path if output_path and output_path.exists() else None,
+                script_text=script_text,
             )
             if sent_ok:
                 schedule_auto_approve_if_pending(video_id)
