@@ -154,9 +154,9 @@ Este formato queda **blindado como directriz obligatoria** para toda la red (`Yo
 1. **Alineación Visual en 2 Fases (`src/guide_story_compiler.py`, `src/visual_guards.py`):**
    - Toda guía Multi-Beat descarga primero el origen en **4K UHD (`height<=3840`)**, filtra menús/tablas estáticas (`sanitize_gameplay_beats_against_menus()`, preservando siempre `map_location`) y re-narra viendo el proxy montado (`narrate_compiled_beats_from_video()`), verificando además en esa misma llamada que el proxy compilado no arrastre overlays extranjeros (`compiled_has_foreign_overlay`) ni mezcle mecánicas/entidades (`compiled_mechanic_coherent`), con VTT alineado por beat (`_extract_beat_aligned_transcript()`), anclaje literal al HUD y recorte de silencios **previo** al sondeo de duración en `sync_beats_with_voiceover()` (cero colas mudas).
    - Acto 2 (`map_location`) capado a **`2.0–3.0s`** con paneo/zoom suave (`1.08x`) en Shorts; prioridad a tramos con acción dinámica (disparos, persecuciones, conducción).
-2. **Safe Zone Cuadrícula `3:4` (`src/video_editor.py`, `src/thumbnail_generator.py`, `src/pipeline.py`):**
+2. **Safe Zone Cuadrícula `3:4` y Portadas YouTube Shorts (`src/video_editor.py`, `src/thumbnail_generator.py`, `src/pipeline.py`, `src/uploader.py`, `src/guide_story_compiler.py`):**
    - Marca de agua `VI EXTRA` en **`155px`**, opacidad **`68%`**, posición **`y=262px`**.
-   - Portada Frame 0 (`Caspahz Cover`) de **`0.35s`** con título bajado a **`y=16.5%` (`317px`)**.
+   - Portada cinematográfica 9:16 (`render_caspahz_cover_image()` con póster IA temático sin mapa, JPEG `<= 1.8 MB`), inyectada en Frame 0 (`YOUTUBE_FRAME0_COVER_SEC=0.12` en YouTube Shorts y `0.35s` en TikTok), título a **`y=16.5%` (`317px`)**, espera activa `processingStatus == 'succeeded'` antes de `thumbnails().set()`, y `map_location` desplazado al Acto 3 fuera de la ventana `25–55%` (`oar2.jpg`).
 3. **Estrategia Segura por Plataforma (`MAX_DAILY_UPLOADS_*`):**
    - **YouTube Shorts (`2/día`):** API oficial v3 (`15–24s` vertical `9:16`).
    - **TikTok (`2/día`, cooldown `240`m):** Playwright temporal hasta aprobación de `GTAVIExtra` (`7711344507748419605`, `In review`) para API oficial v2.

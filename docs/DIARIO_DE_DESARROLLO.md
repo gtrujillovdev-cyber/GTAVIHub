@@ -4,6 +4,23 @@ Este documento recoge de forma cronológica los hitos de ingeniería, arquitectu
 
 ---
 
+## [2026-12-08] — Erradicación de Miniaturas de Mapa en YouTube Shorts & Portadas IA 9:16 Cinematográficas
+
+Auditoría visual sobre los últimos 6 Shorts publicados en `@gtavihubextra` (`vBY6fxcwnjA`..`RAny32YyxPw`) detectando las 3 causas raíz que mostraban mapas en la pestaña Shorts (`oar2.jpg`) y en `maxresdefault.jpg`:
+
+- **Diagnóstico Verificado:**
+  1. YouTube Shorts (`oar2.jpg`) selecciona automáticamente un fotograma nítido entre el **25 % y el 55 %** del vídeo cuando `thumbnails().set()` se llama antes de concluir el procesado o es ignorado en la pestaña Shorts; nuestro compilador ubicaba siempre `map_location` en ese rango (`t=3–6.5s`).
+  2. `is_map_or_menu_frame()` no capturaba mapas con tintado policial marrón/rosa como Port Gellhorn, `cover_line1_override` se truncaba a 14 caracteres (`67 TRANSGRESSO`) o colaba títulos off-topic (`SALUD MÁXIMA`), y `_generate_caspahz_bg_via_pollinations()` nunca se invocaba mientras hubiera algún frame (oscuro o de espaldas).
+  3. `upload_to_youtube()` llamaba `thumbnails().set()` inmediatamente tras `videos().insert()` sin esperar `processingStatus == 'succeeded'`, y `YOUTUBE_FRAME0_COVER_SEC` estaba en `0.0`.
+- **Corrección Integral Aplicada (`src/visual_guards.py`, `src/guide_story_compiler.py`, `src/thumbnail_generator.py`, `src/uploader.py`, `src/pipeline.py`, `src/telegram_bot.py`):**
+  - `is_map_or_menu_frame()` endurecido contra mapas con barra oscura superior `JASON & LUCIA | MAP` y cuerpo pastel/policial.
+  - En Shorts Multi-Beat, `plan_multi_beat_guide()` reordena el arco a `reward_hook -> action_steps -> map_location -> claim_payoff` (sacando el mapa del 25–55 % central hacia el Acto 3).
+  - `render_caspahz_cover_image()` prioriza póster IA temático 9:16 vía Pollinations (recortando el 8 % inferior de marca de agua, verificando `Content-Type` imagen, tope 18 caracteres sin partir palabras, guardia temática en `cover_line1_override` y JPEG `<= 1.8 MB`).
+  - `upload_to_youtube()` espera hasta 60 s (`processingStatus == 'succeeded'`) antes de `thumbnails().set()`, `YOUTUBE_FRAME0_COVER_SEC` pasa a `0.12s` para grabar la portada en Frame 0 del MP4 y Telegram Co-Pilot envía primero la miniatura 9:16 para validación visual previa.
+- **Cobertura de pruebas:** nueva suite `tests/test_youtube_cover_fix.py` (5/5).
+
+---
+
 ## [2026-12-07] — Modelo Híbrido 80/20 (Opción 2): Voz Humana en 20s vía Telegram Co-Pilot + Micro-SFX en Caspahz
 
 Tras el estudio de mercado de clipping 2026 (YouTube *Inauthentic Content* / TikTok *Unoriginal Content*) y para romper el techo de `~224` vistas en TikTok y `11 %` Shorts Feed en YouTube sin perder la automatización 24/7 ni sumar costes (`€0/mes`):

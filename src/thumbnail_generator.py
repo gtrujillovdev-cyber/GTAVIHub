@@ -336,10 +336,11 @@ def _split_caspahz_two_lines(title_text: str, category_hint: str = "") -> tuple[
     if any(k in blob for k in ("arma", "cuchillo", "pistola", "rifle", "gun", "weapon", "knife", "oro", "gold", "katana", "sniper")):
         line2 = "DE ORO" if ("oro" in blob or "gold" in blob) else "OCULTA"
         return ("ARMA", line2, (255, 122, 0))
-    if re.search(r"\b(coche|coches|auto|autos|bugatti|divo|chiron|thrax|zentorno|adder|banshee|infernus|turismo|krieger|deveste|coquette|comet|dominator|gauntlet|vigero|buffalo|kuruma|insurgent|deluxo|ferrari|lambo|emerus|hellfire|cheetah|porsche|gtr|supercar|veh[ií]culo|veh[ií]culos|moto|motos|car|cars)\b", blob):
+    if re.search(r"\b(coche|coches|auto|autos|deportivo|deportivos|bugatti|divo|chiron|thrax|hellfire|emerus|cheetah|zorrusso|transgressor|tempesta|grotti|pegassi|charger|zentorno|adder|banshee|infernus|turismo|krieger|deveste|coquette|comet|dominator|gauntlet|vigero|buffalo|kuruma|insurgent|deluxo|ferrari|lambo|porsche|gtr|supercar|veh[ií]culo|veh[ií]culos|moto|motos|car|cars)\b", blob):
         # Intentar extraer marca/modelo concreto para máximo CTR (evitar "COCHE GRATIS" genérico)
         for model in (
             "BUGATTI", "DIVO", "CHIRON", "THRAX", "HELLFIRE", "EMERUS", "CHEETAH",
+            "ZORRUSSO", "TRANSGRESSOR", "TEMPESTA", "GROTTI", "PEGASSI", "CHARGER",
             "ZENTORNO", "BANSHEE", "INFERNUS", "TURISMO", "KRIEGER", "DEVESTE",
             "COQUETTE", "COMET", "GAUNTLET", "VIGERO", "BUFFALO", "KURUMA",
             "INSURGENT", "DELUXO", "FERRARI", "LAMBO", "PORSCHE", "GTR", "ADDER",
@@ -431,23 +432,100 @@ def _generate_caspahz_bg_via_pollinations(
     line2: str,
     target_w: int,
     target_h: int,
+    category_hint: str = "",
 ) -> Optional[Image.Image]:
-    """Fallback gratuito sin facturación: genera fondo limpio 9:16 vía Pollinations.ai (sin texto)."""
+    """
+    Genera fondo limpio 9:16 cinematográfico estilo GTA 6 RAGE 9 vía Pollinations.ai (gratis):
+    - Adapta sujeto, color y ambientación exactamente al tema del vídeo (coche, arma, helicóptero, guarida/atraco).
+    - Valida Content-Type imagen y tamaño > 15 KB (descarta JSON 402 de límite de tasa sin errores).
+    - Recorta el 8 % inferior para eliminar la marca de agua `pollinations.ai` y reencuadra a 9:16 exacto.
+    """
     try:
         import io
+        import re
         import urllib.parse
         import requests
-        subject = "luxury red supercar parked in front of Miami palm mansion at neon dusk, wet asphalt reflections, golden rim light"
-        blob = f"{title_text} {line1} {line2}".lower()
-        if any(k in blob for k in ("arma", "cuchillo", "pistola", "lmg", "rifle", "gun", "weapon")):
-            subject = "golden tactical assault rifle and character holding legendary weapon in Vice City street at sunset, dramatic rim lighting"
-        elif any(k in blob for k in ("dinero", "$", "money", "método")):
-            subject = "luxury sports car and stacks of cash glowing green neon in Miami Vice City night street, wet asphalt reflections"
-        prompt = f"GTA 6 RAGE 9 photorealistic game screenshot, {subject}, clean image, no text, no watermark, no logos, vertical 9:16"
+
+        blob = f"{title_text} {category_hint} {line1} {line2}".lower()
+
+        # Detectar color específico si aparece en el título
+        color_map = [
+            (r"\b(azul celeste|celeste|cyan|cian)\b", "electric sky-blue"),
+            (r"\b(azul|blue)\b", "vibrant cyan-blue"),
+            (r"\b(verde|green)\b", "lime-green"),
+            (r"\b(rojo|red)\b", "fiery crimson red"),
+            (r"\b(negro|black|oscuro)\b", "stealth matte black"),
+            (r"\b(amarillo|yellow|dorado|gold)\b", "metallic gold"),
+            (r"\b(rosa|pink|morado|purple|lila)\b", "neon magenta-purple"),
+            (r"\b(blanco|white)\b", "pearl white"),
+        ]
+        color_adj = "sleek glossy"
+        for pat, desc in color_map:
+            if re.search(pat, blob):
+                color_adj = desc
+                break
+
+        if re.search(r"\b(tanque|tank)\b", blob):
+            subject = (
+                "heavy armored military battle tank parked in front of a secret jungle military bunker entrance in Leonida "
+                "at dramatic golden-orange dusk, volumetric dust and sparks, golden rim light"
+            )
+        elif re.search(r"\b(helic[oó]ptero|chopper|jet|caza|avi[oó]n)\b", blob):
+            subject = (
+                "stealth military attack helicopter hovering low over a glowing Miami Vice City helipad at dramatic sunset, "
+                "neon skyline reflections, cinematic lens flare, golden rim lighting"
+            )
+        elif re.search(r"\b(b[uú]nker|bunker)\b", blob):
+            subject = (
+                "opened heavy rusted underground military bunker vault door revealing glowing tactical weapon crates and armored vehicle inside "
+                "at twilight in Leonida, dramatic volumetric lighting, sparks"
+            )
+        elif re.search(r"\b(boomer|lanzagranadas|grenade|rifle|escopeta|shotgun|pistola|pistol|arma|weapon|cuchillo|knife|katana|sniper)\b", blob):
+            subject = (
+                "hyper-detailed custom tactical rifle and heavy grenade launcher resting on a glowing neon-lit stash table "
+                "inside a gritty Vice City hideout, dramatic golden rim light, floating embers"
+            )
+        elif re.search(r"\b(polic[ií]a|police|cops|guarida|hideout|atraco|robo|heist|caja fuerte|safe|dinero|money|\$)\b", blob):
+            subject = (
+                f"{color_adj} getaway sports car parked outside a neon-lit Vice City warehouse hideout with glowing stacks of cash "
+                "and dramatic red-and-blue police siren reflections on wet asphalt at night"
+            )
+        elif re.search(r"\b(charger|transgressor|muscle|cl[aá]sico|classic|mustang|dominator|gauntlet|vigero)\b", blob):
+            subject = (
+                f"dramatic low-angle 3/4 front hero shot of a {color_adj} classic American muscle car parked in front of an open secret garage "
+                "in Miami Vice City at neon golden dusk, palm silhouettes, wet asphalt reflections, glowing headlights"
+            )
+        else:
+            subject = (
+                f"dramatic low-angle 3/4 front hero shot of a {color_adj} exotic luxury supercar parked in a Miami Vice City palm boulevard "
+                "at neon golden sunset, wet asphalt reflections, glowing headlights, golden rim lighting"
+            )
+
+        prompt = (
+            f"GTA 6 RAGE 9 photorealistic video game key cover art, {subject}, "
+            "lower 60 percent hero composition with moody dark neon sky in upper 38 percent, "
+            "ultra detailed, 8k, clean image, no text, no letters, no words, no watermark, no HUD, no map, vertical 9:16"
+        )
         url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}?width=720&height=1280&nologo=true&enhance=true"
-        r = requests.get(url, timeout=35)
-        if r.status_code == 200 and len(r.content) > 15000:
+        r = requests.get(url, timeout=25)
+        ctype = (r.headers.get("content-type") or "").lower()
+        if r.status_code == 200 and ctype.startswith("image/") and len(r.content) > 15000:
             im = Image.open(io.BytesIO(r.content)).convert("RGB")
+            iw, ih = im.size
+            # Recortar banda inferior (8 %) donde Pollinations estampa su logo en tier gratuito
+            crop_bot_h = max(100, int(ih * 0.92))
+            im = im.crop((0, 0, iw, crop_bot_h))
+            cw, ch = im.size
+            target_ratio = target_w / target_h
+            cur_ratio = cw / max(1, ch)
+            if cur_ratio > target_ratio:
+                new_w = int(ch * target_ratio)
+                left = max(0, (cw - new_w) // 2)
+                im = im.crop((left, 0, left + new_w, ch))
+            elif cur_ratio < target_ratio:
+                new_h = int(cw / target_ratio)
+                top = max(0, (ch - new_h) // 2)
+                im = im.crop((0, top, cw, top + new_h))
             return im.resize((target_w, target_h), Image.Resampling.LANCZOS)
     except Exception as e:
         print(f"[Caspahz Cover] Pollinations fallback no disponible: {e}")
@@ -496,143 +574,176 @@ def render_caspahz_cover_image(
     except Exception:
         pass
 
-    sample_video = clean_source_video if (clean_source_video and Path(clean_source_video).exists()) else video_path
-    sample_times = [round(total_dur * r, 1) for r in (0.06, 0.18, 0.34, 0.50, 0.66, 0.80, 0.92)]
-    candidates: list[Path] = []
-    for idx, ts in enumerate(sample_times):
-        cand = output_cover_path.with_suffix(f".caspahz_{idx}.jpg")
-        if extract_keyframe(sample_video, cand, timestamp_sec=ts) and cand.exists():
-            candidates.append(cand)
-
-    from .visual_guards import is_map_or_menu_frame
-    non_map_candidates = [c for c in candidates if not is_map_or_menu_frame(c)]
-    pool_for_selection = non_map_candidates if non_map_candidates else candidates
-
-    best_frame: Optional[Path] = None
-    if pool_for_selection and os.getenv("GEMINI_API_KEY", "").strip():
-        try:
-            from google.genai import types
-            from .translator import get_gemini_client, generate_content_with_retry, clean_srt_response
-            parts = [types.Part.from_bytes(data=c.read_bytes(), mime_type="image/jpeg") for c in pool_for_selection]
-            parts.append(
-                f"Te paso {len(pool_for_selection)} fotogramas de un clip de GTA 6 sobre '{title_text}'. "
-                "Elige el índice (0 a N-1) que muestre MEJOR la recompensa principal (el COCHE, arma, dinero o personaje en gameplay 3D en primer plano). "
-                "RECHAZA OBLIGATORIAMENTE cualquier fotograma que sea un MAPA 2D/3D (agua azul/turquesa, calles en vista aérea, barra 'MAP / BRIEF / PROGRESS / JASON & LUCIA'), "
-                "menú de pausa, pantalla de estadísticas/tablas o subtítulos grandes. "
-                'Responde SOLO JSON: {"best_idx": 0}'
-            )
-            resp = generate_content_with_retry(client=get_gemini_client(), contents=parts)
-            data = json.loads(clean_srt_response(resp.text or "{}"))
-            b_idx = int(data.get("best_idx", 0))
-            if 0 <= b_idx < len(pool_for_selection):
-                best_frame = pool_for_selection[b_idx]
-        except Exception as e:
-            print(f"[Caspahz Cover] Fallback selector visual: {e}")
-
-    if best_frame is not None and pool_for_selection:
-        # Guardia anti-portada negra (p.ej. garaje oscuro luma=14): si el frame elegido por Vision es demasiado oscuro,
-        # sustituir por el fotograma no-mapa más luminoso/con mayor contraste del pool.
-        try:
-            from PIL import ImageStat
-            chosen_luma = float(ImageStat.Stat(Image.open(best_frame).convert("L")).mean[0])
-            if chosen_luma < 40.0:
-                brightest_cand = None
-                brightest_score = -1.0
-                for cand in pool_for_selection:
-                    try:
-                        c_im = Image.open(cand).convert("RGB").resize((270, 480), Image.Resampling.LANCZOS)
-                        st = ImageStat.Stat(c_im)
-                        cl = sum(st.mean) / 3.0
-                        sc = cl * 1.4 + sum(st.stddev) * 1.2
-                        if cl > chosen_luma + 12.0 and sc > brightest_score:
-                            brightest_score = sc
-                            brightest_cand = cand
-                    except Exception:
-                        continue
-                if brightest_cand is not None:
-                    best_frame = brightest_cand
-        except Exception:
-            pass
-
-    if best_frame is None and pool_for_selection:
-        from PIL import ImageStat
-        best_energy = -1.0
-        for cand in pool_for_selection:
-            try:
-                c_img = Image.open(cand).convert("RGB").resize((270, 480), Image.Resampling.LANCZOS)
-                stat = ImageStat.Stat(c_img)
-                luma = sum(stat.mean) / 3.0
-                dark_pen = -160.0 if luma < 42.0 else 0.0
-                energy = sum(stat.stddev) * 1.8 + luma * 0.9 + dark_pen
-                if energy > best_energy:
-                    best_energy = energy
-                    best_frame = cand
-            except Exception:
-                pass
-
     line1, line2, accent_rgb = _split_caspahz_two_lines(title_text, category_hint)
-    # Priorizar el nombre exacto de la recompensa detectado por Gemini Vision (ej: THRAX / GRATIS, RAILGUN / OCULTA)
+    # Priorizar el nombre exacto de la recompensa detectado por Gemini Vision (ej: THRAX / GRATIS, 67 TRANSGRESSOR / GRATIS)
     import re
-    ov1 = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ\$\+\-\.\s]", "", (cover_line1_override or "")).strip().upper()[:14]
-    ov2 = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ\$\+\-\.\s]", "", (cover_line2_override or "")).strip().upper()[:14]
-    if ov1 and ov1 not in ("COCHE", "AUTO", "VIDEO", "CLIP", "GUIA", "GUÍA"):
+
+    def _clip_word_cap(txt: str, cap: int = 18) -> str:
+        t = re.sub(r"[^\wáéíóúüñÁÉÍÓÚÜÑ\$\+\-\.\s]", "", (txt or "")).strip().upper()
+        if len(t) <= cap:
+            return t
+        cut = t[:cap].rsplit(" ", 1)[0].strip()
+        return cut if len(cut) >= 4 else t[:cap].strip()
+
+    ov1 = _clip_word_cap(cover_line1_override, 18)
+    ov2 = _clip_word_cap(cover_line2_override, 18)
+    title_blob_low = f"{title_text} {category_hint}".lower()
+    stop_w = {"del", "las", "los", "con", "una", "uno", "para", "por", "sin", "gta", "free"}
+    ov1_tokens = [w for w in ov1.lower().split() if len(w) >= 3 and w not in stop_w]
+    ov1_matches_topic = any(tok in title_blob_low for tok in ov1_tokens)
+    is_generic_regex = (line1, line2) in (("SECRETO", "GTA 6"), ("SUPERCOCHE", "GRATIS"))
+    if (
+        ov1
+        and ov1 not in ("COCHE", "AUTO", "VIDEO", "CLIP", "GUIA", "GUÍA")
+        and (ov1_matches_topic or is_generic_regex)
+    ):
         line1 = ov1
         if ov2:
             line2 = ov2
 
-    # Intentar primero generación cinematográfica vía Gemini Image solo si está habilitada (requiere facturación)
-    if (
-        os.getenv("ENABLE_GEMINI_IMAGE_COVER", "false").lower() in ("true", "1", "yes")
-        and best_frame
-        and best_frame.exists()
-    ):
-        ai_cover = _generate_caspahz_cover_via_gemini(
-            ref_frame_path=best_frame,
-            output_cover_path=output_cover_path,
-            line1=line1,
-            line2=line2,
-            accent_rgb=accent_rgb,
-            title_text=title_text,
-            target_w=target_w,
-            target_h=target_h,
+    enable_gemini_img = os.getenv("ENABLE_GEMINI_IMAGE_COVER", "false").lower() in ("true", "1", "yes")
+    enable_pollinations = os.getenv("ENABLE_POLLINATIONS_COVER", "true").lower() in ("true", "1", "yes")
+
+    # 1. Intentar primero generación cinematográfica vía Gemini Image solo si está habilitada (requiere facturación)
+    if enable_gemini_img:
+        sample_video = clean_source_video if (clean_source_video and Path(clean_source_video).exists()) else video_path
+        sample_times = [round(total_dur * r, 1) for r in (0.06, 0.18, 0.34, 0.50, 0.66, 0.80, 0.92)]
+        tmp_cands: list[Path] = []
+        for idx, ts in enumerate(sample_times):
+            cand = output_cover_path.with_suffix(f".gemref_{idx}.jpg")
+            if extract_keyframe(sample_video, cand, timestamp_sec=ts) and cand.exists():
+                tmp_cands.append(cand)
+        from .visual_guards import is_map_or_menu_frame
+        ref_pool = [c for c in tmp_cands if not is_map_or_menu_frame(c)] or tmp_cands
+        if ref_pool:
+            ai_cover = _generate_caspahz_cover_via_gemini(
+                ref_frame_path=ref_pool[0],
+                output_cover_path=output_cover_path,
+                line1=line1,
+                line2=line2,
+                accent_rgb=accent_rgb,
+                title_text=title_text,
+                target_w=target_w,
+                target_h=target_h,
+            )
+            if ai_cover and ai_cover.exists():
+                for c in tmp_cands:
+                    c.unlink(missing_ok=True)
+                return ai_cover
+        for c in tmp_cands:
+            c.unlink(missing_ok=True)
+
+    # 2. Prioridad Principal Gratuita: Póster IA cinematográfico temático 9:16 vía Pollinations (sin mapa ni caras cortadas)
+    ai_bg_used = False
+    img: Optional[Image.Image] = None
+    if enable_pollinations:
+        img = _generate_caspahz_bg_via_pollinations(
+            title_text, line1, line2, target_w, target_h, category_hint=category_hint
         )
-        if ai_cover and ai_cover.exists():
-            for cand in candidates:
+        if img is not None:
+            ai_bg_used = True
+            print(f"[✓ Caspahz Cover] Fondo IA cinematográfico 9:16 generado ('{line1} / {line2}').")
+
+    # 3. Fallback visual desde fotograma 3D del clip (estrictamente filtrado contra mapas/menús/espaldas)
+    if img is None:
+        sample_video = clean_source_video if (clean_source_video and Path(clean_source_video).exists()) else video_path
+        sample_times = [round(total_dur * r, 1) for r in (0.06, 0.18, 0.34, 0.50, 0.66, 0.80, 0.92)]
+        candidates: list[Path] = []
+        for idx, ts in enumerate(sample_times):
+            cand = output_cover_path.with_suffix(f".caspahz_{idx}.jpg")
+            if extract_keyframe(sample_video, cand, timestamp_sec=ts) and cand.exists():
+                candidates.append(cand)
+
+        from .visual_guards import is_map_or_menu_frame
+        non_map_candidates = [c for c in candidates if not is_map_or_menu_frame(c)]
+        pool_for_selection = non_map_candidates if non_map_candidates else []
+
+        best_frame: Optional[Path] = None
+        if pool_for_selection and os.getenv("GEMINI_API_KEY", "").strip():
+            try:
+                from google.genai import types
+                from .translator import get_gemini_client, generate_content_with_retry, clean_srt_response
+                parts = [types.Part.from_bytes(data=c.read_bytes(), mime_type="image/jpeg") for c in pool_for_selection]
+                parts.append(
+                    f"Te paso {len(pool_for_selection)} fotogramas de un clip de GTA 6 sobre '{title_text}'. "
+                    "Elige el índice (0 a N-1) que muestre MEJOR la recompensa principal (el COCHE, arma, dinero o acción espectacular en primer plano 3D). "
+                    "RECHAZA OBLIGATORIAMENTE cualquier MAPA 2D/3D (agua azul/turquesa, vista aérea de calles, barra 'MAP / BRIEF / PROGRESS / JASON & LUCIA'), "
+                    "menú de pausa, pantalla oscura vacía, espaldas/caderas de personaje tapando la cámara o transiciones borrosas. "
+                    'Responde SOLO JSON: {"best_idx": 0}'
+                )
+                resp = generate_content_with_retry(client=get_gemini_client(), contents=parts)
+                data = json.loads(clean_srt_response(resp.text or "{}"))
+                b_idx = int(data.get("best_idx", 0))
+                if 0 <= b_idx < len(pool_for_selection):
+                    best_frame = pool_for_selection[b_idx]
+            except Exception as e:
+                print(f"[Caspahz Cover] Fallback selector visual: {e}")
+
+        if best_frame is not None and pool_for_selection:
+            try:
+                from PIL import ImageStat
+                chosen_luma = float(ImageStat.Stat(Image.open(best_frame).convert("L")).mean[0])
+                if chosen_luma < 40.0:
+                    brightest_cand = None
+                    brightest_score = -1.0
+                    for cand in pool_for_selection:
+                        try:
+                            c_im = Image.open(cand).convert("RGB").resize((270, 480), Image.Resampling.LANCZOS)
+                            st = ImageStat.Stat(c_im)
+                            cl = sum(st.mean) / 3.0
+                            sc = cl * 1.4 + sum(st.stddev) * 1.2
+                            if cl > chosen_luma + 12.0 and sc > brightest_score:
+                                brightest_score = sc
+                                brightest_cand = cand
+                        except Exception:
+                            continue
+                    if brightest_cand is not None:
+                        best_frame = brightest_cand
+            except Exception:
+                pass
+
+        if best_frame is None and pool_for_selection:
+            from PIL import ImageStat
+            best_energy = -1.0
+            for cand in pool_for_selection:
                 try:
-                    cand.unlink(missing_ok=True)
+                    c_img = Image.open(cand).convert("RGB").resize((270, 480), Image.Resampling.LANCZOS)
+                    stat = ImageStat.Stat(c_img)
+                    luma = sum(stat.mean) / 3.0
+                    dark_pen = -160.0 if luma < 42.0 else 0.0
+                    energy = sum(stat.stddev) * 1.8 + luma * 0.9 + dark_pen
+                    if energy > best_energy:
+                        best_energy = energy
+                        best_frame = cand
                 except Exception:
                     pass
-            return ai_cover
 
-    if best_frame and best_frame.exists():
-        img = Image.open(best_frame).convert("RGB")
-    else:
-        img = _generate_caspahz_bg_via_pollinations(title_text, line1, line2, target_w, target_h)
-        if img is None:
-            img = Image.new("RGB", (target_w, target_h), (20, 22, 30))
+        if best_frame and best_frame.exists():
+            img = Image.open(best_frame).convert("RGB")
+        else:
+            img = Image.new("RGB", (target_w, target_h), (18, 22, 34))
 
-    for cand in candidates:
-        try:
-            cand.unlink(missing_ok=True)
-        except Exception:
-            pass
+        for cand in candidates:
+            try:
+                cand.unlink(missing_ok=True)
+            except Exception:
+                pass
 
-    # Full-bleed center crop: asegurar relleno 9:16 limpio sin bandas laterales ni negras
-    iw, ih = img.size
-    target_ratio = target_w / target_h
-    if iw > ih:
-        # Fuente horizontal 16:9 -> recorte vertical 9:16 centrado en la acción
-        crop_w = int(ih * target_ratio)
-        left = max(0, (iw - crop_w) // 2)
-        img = img.crop((left, 0, left + crop_w, ih))
-    elif ih > iw:
-        # Fuente vertical ya renderizada -> recortar 65% central para quitar bandas/subtítulos
-        crop_h = int(ih * 0.65)
-        crop_w = int(crop_h * target_ratio)
-        if crop_w <= iw and crop_w > 100:
-            left = (iw - crop_w) // 2
-            top = (ih - crop_h) // 2
-            img = img.crop((left, top, left + crop_w, top + crop_h))
+    # Full-bleed center crop: asegurar relleno 9:16 limpio sin bandas laterales ni negras (omitir recorte extra en póster IA 9:16)
+    if not ai_bg_used:
+        iw, ih = img.size
+        target_ratio = target_w / target_h
+        if iw > ih:
+            crop_w = int(ih * target_ratio)
+            left = max(0, (iw - crop_w) // 2)
+            img = img.crop((left, 0, left + crop_w, ih))
+        elif ih > iw:
+            crop_h = int(ih * 0.65)
+            crop_w = int(crop_h * target_ratio)
+            if crop_w <= iw and crop_w > 100:
+                left = (iw - crop_w) // 2
+                top = (ih - crop_h) // 2
+                img = img.crop((left, top, left + crop_w, top + crop_h))
 
     if img.size != (target_w, target_h):
         img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
@@ -765,6 +876,10 @@ def render_caspahz_cover_image(
         finally:
             wm_tmp.unlink(missing_ok=True)
 
-    img.convert("RGB").save(output_cover_path, "JPEG", quality=95)
-    print(f"[✓ Caspahz Cover] Portada 9:16 Pro generada ('{line1} / {line2}', luma={cover_luma:.0f}) -> {output_cover_path.name}")
+    final_rgb = img.convert("RGB")
+    for q in (90, 82, 74):
+        final_rgb.save(output_cover_path, "JPEG", quality=q)
+        if output_cover_path.stat().st_size <= 1_800_000:
+            break
+    print(f"[✓ Caspahz Cover] Portada 9:16 Pro generada ('{line1} / {line2}', luma={cover_luma:.0f}, {output_cover_path.stat().st_size // 1024} KB) -> {output_cover_path.name}")
     return output_cover_path

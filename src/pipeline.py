@@ -878,12 +878,12 @@ def process_single_video(
         effective_dub_audio = stems_audio_path
         print("[Stem Separator] Audio con musica atenuada pasado directamente al render (sin mux intermedio).")
 
-    # Generar portada 9:16 full-bleed (miniatura YouTube API + variante Frame 0 exclusiva para TikTok grid 3:4).
-    # El MP4 principal de YouTube Shorts arranca en 0.00s con gameplay en movimiento real (YOUTUBE_FRAME0_COVER_SEC=0.0)
-    # para no destruir el Stayed-to-Watch con un congelado estático inicial.
+    # Generar portada 9:16 full-bleed (miniatura YouTube API + 0.12s Frame 0 en MP4 para Frame Picker/Shorts + TikTok grid 3:4).
+    # 0.12s (3-4 fotogramas) queda por debajo del tiempo de parpadeo humano (sin dañar Stayed-to-Watch) y garantiza
+    # que la portada espectacular 9:16 exista físicamente dentro del propio archivo de YouTube Shorts.
     caspahz_cover_path = None
     caspahz_cover_ready = False
-    yt_cover_sec = float(os.getenv("YOUTUBE_FRAME0_COVER_SEC", "0.0") or "0.0")
+    yt_cover_sec = float(os.getenv("YOUTUBE_FRAME0_COVER_SEC", "0.12") or "0.12")
     if is_short and video_path and video_path.exists():
         try:
             from .thumbnail_generator import render_caspahz_cover_image

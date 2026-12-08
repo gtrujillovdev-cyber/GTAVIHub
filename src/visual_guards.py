@@ -37,7 +37,11 @@ def frame_map_score(img_path: Path) -> float:
 
 
 def is_map_or_menu_frame(img_path: Path) -> bool:
-    """Detecta si un fotograma corresponde al mapa 2D/3D o barra superior de menú de pausa (MAP / BRIEF / PROGRESS)."""
+    """
+    Detecta si un fotograma corresponde al mapa 2D/3D o menú de pausa de GTA 6
+    (incluyendo mapas de zonas policiales marrones/rosas como Port Gellhorn con barra
+    superior oscura 'JASON & LUCIA | MAP | BRIEF | PROGRESS').
+    """
     try:
         im = Image.open(img_path).convert("RGB").resize((160, 90), Image.Resampling.BILINEAR)
         px = list(im.getdata())
@@ -47,12 +51,27 @@ def is_map_or_menu_frame(img_path: Path) -> bool:
             if (b > 115 and g > 120 and r < 95) or (g > 150 and r < 140 and b < 140)
         )
         ratio = cyan_green / n_px
-        if ratio >= 0.28:
+        if ratio >= 0.25:
             return True
-        top_strip = px[:160 * 10]
-        top_luma = sum((r + g + b) / 3.0 for r, g, b in top_strip) / max(1, len(top_strip))
-        if top_luma < 28.0 and ratio >= 0.12:
-            return True
+
+        # Barra superior oscura de menú/mapa GTA 6 (top ~7% del frame: luma baja + baja varianza)
+        top_strip = px[:160 * 6]
+        top_lumas = [(r + g + b) / 3.0 for r, g, b in top_strip]
+        top_luma = sum(top_lumas) / max(1, len(top_lumas))
+        top_var = sum((v - top_luma) ** 2 for v in top_lumas) / max(1, len(top_lumas))
+        top_std = top_var ** 0.5
+
+        if top_luma < 65.0 and top_std < 45.0:
+            if ratio >= 0.08:
+                return True
+            body_px = px[160 * 10:]
+            body_luma = sum((r + g + b) / 3.0 for r, g, b in body_px) / max(1, len(body_px))
+            pastel_map = sum(
+                1 for r, g, b in body_px
+                if g >= 115 and (g - r >= 12 or b - r >= 15)
+            ) / max(1, len(body_px))
+            if body_luma > 105.0 and pastel_map >= 0.22:
+                return True
     except Exception:
         pass
     return False

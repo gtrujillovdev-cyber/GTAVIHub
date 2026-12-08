@@ -745,8 +745,16 @@ def send_copilot_approval_request(
         caption = caption[:1017].rstrip() + "..."
     keyboard = get_copilot_approval_keyboard(video_id, original_url=original_url)
 
-    # 1. Enviar siempre el archivo de vídeo (send_telegram_video adapta automáticamente >44MB a 1080p)
+    # 1. Enviar primero la portada 9:16 para que el operador inspeccione la miniatura exacta del feed
     if video_path and video_path.exists():
+        if thumbnail_path and thumbnail_path.exists():
+            try:
+                send_telegram_photo(
+                    thumbnail_path,
+                    f"🖼️ *Portada 9:16 generada para YouTube/Feed*\n📌 {clean_title[:80]}",
+                )
+            except Exception as e:
+                print(f"[Telegram] Aviso enviando preview de portada: {e}")
         try:
             print(f"[Telegram] Enviando archivo de vídeo renderizado a Telegram ({video_path.stat().st_size / (1024*1024):.1f} MB)...")
             if send_telegram_video(video_path, caption, reply_markup=keyboard):

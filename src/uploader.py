@@ -326,6 +326,29 @@ def upload_to_youtube(
 
         if thumbnail_path and thumbnail_path.exists():
             try:
+                # Esperar a que YouTube finalice el procesado antes de thumbnails.set()
+                # para evitar que descarte la miniatura personalizada en Shorts/HD.
+                for _attempt in range(12):
+                    try:
+                        proc_resp = youtube.videos().list(part="processingDetails", id=video_id).execute()
+                        if not isinstance(proc_resp, dict):
+                            break
+                        proc_items = proc_resp.get("items")
+                        if not isinstance(proc_items, list) or not proc_items:
+                            break
+                        pdet = proc_items[0].get("processingDetails") if isinstance(proc_items[0], dict) else None
+                        if not isinstance(pdet, dict):
+                            break
+                        p_status = pdet.get("processingStatus")
+                        if p_status in ("succeeded", "failed", "terminated"):
+                            break
+                        if p_status == "processing":
+                            time.sleep(5)
+                            continue
+                        break
+                    except Exception:
+                        break
+
                 print(f"[*] Subiendo miniatura personalizada para {video_id}...")
                 youtube.thumbnails().set(
                     videoId=video_id,

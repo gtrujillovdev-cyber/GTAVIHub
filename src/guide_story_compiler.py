@@ -412,16 +412,16 @@ Construye una GUÍA COMPLETA Y DINÁMICA de 4 actos (4 cortes reales del vídeo)
 CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS:
 
 1. Acto 1 "reward_hook" (3.5-4.5s): Muestra la recompensa/secreto COMPLETA y reconocible en acción 3D pura (cero menús, cero ruedas de armas borrosas, cero zoom abstracto a una rejilla, cero botones LIKE/SUBSCRIBE y cero subtítulos ingleses quemados). Primera frase directa nombrando el MODELO/ARMA/CIFRA EXACTA desde la primera palabra (10-14 palabras, prohibido empezar con "Cómo conseguir este coche").
-2. Acto 2 "map_location" (2.2-3.0s MÁXIMO): Muestra el MAPA real de Leonida descubierto (sin niebla de guerra si hay uno limpio, NUNCA interfaz de red social en móvil) con la ubicación exacta y barrio (7-10 palabras).
-3. Acto 3 "action_steps" (7.5-10.0s): Muestra el recorrido/entrada/ejecución paso a paso en gameplay 3D activo del MISMO objeto/ubicación del Acto 1. Explica claramente barrio, requisito previo y qué hacer (18-25 palabras).
+2. Acto 2 "action_steps" (7.5-10.0s): Muestra el recorrido/entrada/ejecución paso a paso en gameplay 3D activo del MISMO objeto/ubicación del Acto 1 (mantiene gameplay 3D espectacular en el centro del vídeo y evita que YouTube extraiga el mapa en la miniatura automática `oar2.jpg`). Explica claramente barrio, requisito previo y qué hacer (18-25 palabras).
+3. Acto 3 "map_location" (2.2-2.8s MÁXIMO): Muestra el MAPA real de Leonida descubierto (sin niebla de guerra si hay uno limpio, NUNCA interfaz de red social en móvil) con la ubicación exacta y barrio (7-10 palabras). Al ir en Acto 3 (~65-78% del clip), nunca frena el arranque ni contamina la miniatura automática de Shorts.
 4. Acto 4 "claim_payoff" (7.5-10.0s): Recogida/prueba real de la MISMA recompensa + consejo extra útil y cierre con pregunta polarizante corta ligada a la mecánica + llamada a suscribirse como serie (ej: "¿La usarías en tu partida? Suscríbete para el próximo secreto de GTA 6.").
 
 REGLAS ESTRICTAS:
 - OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
-- COHERENCIA DE ENTIDAD ÚNICA Y TÍTULO: Actos 1, 3 y 4 deben seguir UN ÚNICO vehículo/arma/ubicación/mecánica (jamás mezcles dos coches o zonas distintas) y mostrar físicamente la mecánica prometida. `short_title_es` debe reflejar SOLO la única recompensa/zona compilada (PROHIBIDO copiar plurales "4 ZONAS" o "TODAS" si el Short solo enseña 1).
-- Acto 2 ("map_location") DEBE durar entre 2.2s y 3.0s (NUNCA más de 3.2s). Actos 3 y 4 deben durar 7.0-10.5s cada uno para completar el arco 22-32s.
+- COHERENCIA DE ENTIDAD ÚNICA Y TÍTULO: Actos 1, 2 y 4 deben seguir UN ÚNICO vehículo/arma/ubicación/mecánica (jamás mezcles dos coches o zonas distintas) y mostrar físicamente la mecánica prometida. `short_title_es` debe reflejar SOLO la única recompensa/zona compilada (PROHIBIDO copiar plurales "4 ZONAS" o "TODAS" si el Short solo enseña 1).
+- Acto 3 ("map_location") DEBE durar entre 2.2s y 2.8s (NUNCA más de 3.0s) y colocarse DESPUÉS de `action_steps` (nunca en el 25-55% central). Actos 2 y 4 deben durar 7.0-10.5s cada uno para completar el arco 22-32s.
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa).
-- PROHIBIDO elegir menús de pausa, pantallas de estadísticas/tablas, interfaz de móvil o pantallas de carga en los actos 1, 3 y 4.
+- PROHIBIDO elegir menús de pausa, pantallas de estadísticas/tablas, interfaz de móvil o pantallas de carga en los actos 1, 2 y 4.
 - PROHIBIDO elegir tramos con transiciones desenfocadas (blur), flashes quemados, rótulos cortados en esquinas superiores ("OCEAN BEACH", etc.), subtítulos/captions GRANDES en inglés quemados por el creador (tercio inferior, centro o superior) o botones/banners ajenos ('LIKE', 'SUBSCRIBE', 'FOLLOW').
 - Español neutro gamer (apto para LatAm y España, sin jerga local), tono de jugador real, sin palabras prohibidas (usa "recompensa" o "mercancía" SOLO en vez de drogas/cocaína, NUNCA para armas limpias visibles en HUD).
 
@@ -437,8 +437,8 @@ Responde SOLO JSON válido:
   "cover_line2": "1-2 PALABRAS ACENTO (ej: GRATIS, OCULTO, +$1.5M, SIN PAGAR)",
   "beats": [
     {{"act": "reward_hook", "start_sec": 0.0, "end_sec": 4.0, "narration_es": "..."}},
-    {{"act": "map_location", "start_sec": 0.0, "end_sec": 2.6, "narration_es": "..."}},
     {{"act": "action_steps", "start_sec": 0.0, "end_sec": 9.0, "narration_es": "..."}},
+    {{"act": "map_location", "start_sec": 0.0, "end_sec": 2.5, "narration_es": "..."}},
     {{"act": "claim_payoff", "start_sec": 0.0, "end_sec": 9.0, "narration_es": "..."}}
   ]
 }}"""
@@ -457,16 +457,16 @@ Construye una MINI-GUÍA ULTRA-RÁPIDA de 4 actos (4 cortes reales del vídeo) q
 CADA ACTO DEBE COINCIDIR 100% VISUALMENTE CON LOS FOTOGRAMAS REALES ADJUNTOS (el guion SOLO puede describir lo que realmente ocurre en ese timestamp):
 
 1. Acto 1 "reward_hook" (2.5-3.2s): Elige el timestamp donde se ve CLARAMENTE la recompensa principal (coche de cuerpo entero, tanque, arma o dinero) en primer plano 3D (cero ruedas de armas borrosas, cero botones LIKE/SUBSCRIBE y cero subtítulos ingleses quemados). Guion: 1 frase fulminante (7-10 palabras, PROHIBIDO preguntas y PROHIBIDO frases genéricas como "Cómo conseguir este coche"): nombra el MODELO/OBJETO/CIFRA EXACTA desde la primera palabra (ej: "Consigue este tanque gratis en el búnker militar.", "Bugatti Divo gratis sin pagar un dólar.").
-2. Acto 2 "map_location" (2.0-2.6s MÁXIMO ESTRICTO): Elige el timestamp exacto donde aparece el MAPA real de Leonida descubierto (sin niebla de guerra si hay uno limpio; NUNCA interfaz de red social en móvil). Si no hay mapa en ningún fotograma, usa la llegada a la zona. Guion ultra-corto (6-8 palabras máximo, ej: "Ve a este punto exacto en Ocean Beach.") para que el mapa NUNCA frene el ritmo.
-3. Acto 3 "action_steps" (4.0-5.2s): Elige el timestamp donde el jugador entra o ejecuta la acción clave del MISMO objeto/ubicación en gameplay 3D. Narra exactamente barrio, requisito y lo que hace el jugador (11-14 palabras).
-4. Acto 4 "claim_payoff" (4.0-5.2s): Elige el timestamp donde recoge/sube/conduce esa MISMA recompensa, cerrando con CTA corto orientado a SUSCRIPCIÓN en formato serie (ej: "Suscríbete para la próxima ubicación secreta de GTA 6.").
+2. Acto 2 "action_steps" (4.5-6.0s): Elige el timestamp donde el jugador entra o ejecuta la acción clave del MISMO objeto/ubicación en gameplay 3D activo (mantiene acción 3D pura en el 25-55% central donde YouTube extrae la portada automática de Shorts). Narra barrio, requisito y qué hace el jugador (12-16 palabras).
+3. Acto 3 "map_location" (2.0-2.5s MÁXIMO ESTRICTO): Elige el timestamp exacto donde aparece el MAPA real de Leonida descubierto (sin niebla de guerra si hay uno limpio; NUNCA interfaz de red social en móvil). Si no hay mapa en ningún fotograma, usa la llegada a la zona. Al ir en Acto 3 (~65-78%), NUNCA frena el arranque ni contamina la miniatura automática de Shorts. Guion ultra-corto (6-8 palabras máximo, ej: "Guarda este punto exacto en Ocean Beach.").
+4. Acto 4 "claim_payoff" (4.0-5.0s): Elige el timestamp donde recoge/sube/conduce esa MISMA recompensa, cerrando con CTA corto orientado a SUSCRIPCIÓN en formato serie (ej: "Suscríbete para la próxima ubicación secreta de GTA 6.").
 
 REGLAS ESTRICTAS:
 - OBLIGATORIO: Todos los beats deben estar ESTRICTAMENTE dentro de la ventana contigua [{w_start:.1f}s, {w_end:.1f}s] ({w_start:.1f} <= start_sec < end_sec <= {max(w_start + 5.0, w_end - 0.3):.1f}). JAMÁS mezcles timestamps de otro capítulo fuera de esa ventana.
-- COHERENCIA DE ENTIDAD ÚNICA Y TÍTULO: Actos 1, 3 y 4 deben seguir UN ÚNICO vehículo/arma/ubicación/mecánica (jamás mezcles dos coches o puntos distintos) y mostrar físicamente la mecánica prometida. `short_title_es` debe reflejar SOLO la única recompensa/zona compilada (PROHIBIDO heredar plurales como "4 ZONAS" o "TODAS" si el Short solo enseña 1).
-- Ritmo de cortes: cada acto entre 2.5s y 4.5s (total 14-19s). Acto 2 ("map_location") DEBE durar entre 2.0s y 2.6s (NUNCA más de 3.0s).
+- COHERENCIA DE ENTIDAD ÚNICA Y TÍTULO: Actos 1, 2 y 4 deben seguir UN ÚNICO vehículo/arma/ubicación/mecánica (jamás mezcles dos coches o puntos distintos) y mostrar físicamente la mecánica prometida. `short_title_es` debe reflejar SOLO la única recompensa/zona compilada (PROHIBIDO heredar plurales como "4 ZONAS" o "TODAS" si el Short solo enseña 1).
+- Ritmo de cortes: cada acto entre 2.2s y 5.5s (total 14-19s). Acto 3 ("map_location") DEBE durar entre 2.0s y 2.5s (NUNCA más de 2.8s) y colocarse DESPUÉS de `action_steps`.
 - Prioriza siempre tramos con acción dinámica (disparos, persecuciones, conducción rápida o interacción directa) siempre que coincidan con la guía real y lo que se narra.
-- PROHIBIDO elegir tramos con menús de pausa, pantallas de estadísticas/tablas de vehículos, sliders horizontales, interfaz de móvil o pantallas de carga en los actos 1, 3 y 4; esos 3 actos deben ser SIEMPRE gameplay 3D en movimiento.
+- PROHIBIDO elegir tramos con menús de pausa, pantallas de estadísticas/tablas de vehículos, sliders horizontales, interfaz de móvil o pantallas de carga en los actos 1, 2 y 4; esos 3 actos deben ser SIEMPRE gameplay 3D en movimiento.
 - PROHIBIDO elegir tramos con transiciones desenfocadas (blur), flashes quemados, rótulos cortados en esquinas superiores ("OCEAN BEACH", etc.), subtítulos/captions GRANDES en inglés quemados por el creador (tercio inferior, centro o superior) o botones/banners ajenos ('LIKE', 'SUBSCRIBE', 'FOLLOW').
 - El texto `narration_es` debe ser español neutro gamer (apto para LatAm y España), fiel a lo que sale en pantalla, y sin palabras prohibidas (usa "recompensa" o "mercancía" SOLO en vez de drogas/cocaína, NUNCA para armas limpias visibles en HUD).
 
@@ -482,9 +482,9 @@ Responde SOLO JSON válido:
   "cover_line2": "1-2 PALABRAS ACENTO (ej: GRATIS, OCULTO, +$1.5M, SIN PAGAR)",
   "beats": [
     {{"act": "reward_hook", "start_sec": 0.0, "end_sec": 3.5, "narration_es": "..."}},
-    {{"act": "map_location", "start_sec": 0.0, "end_sec": 2.6, "narration_es": "..."}},
     {{"act": "action_steps", "start_sec": 0.0, "end_sec": 5.5, "narration_es": "..."}},
-    {{"act": "claim_payoff", "start_sec": 0.0, "end_sec": 5.5, "narration_es": "..."}}
+    {{"act": "map_location", "start_sec": 0.0, "end_sec": 2.4, "narration_es": "..."}},
+    {{"act": "claim_payoff", "start_sec": 0.0, "end_sec": 5.0, "narration_es": "..."}}
   ]
 }}"""
 
@@ -582,6 +582,14 @@ Responde SOLO JSON válido:
             })
     if len(valid_beats) < 3:
         return None
+    # En Shorts, sacar siempre `map_location` del 25-55% central (ventana donde YouTube auto-extrae oar2.jpg)
+    if (
+        not is_x_long
+        and len(valid_beats) == 4
+        and "map" in str(valid_beats[1].get("act", "")).lower()
+        and "action" in str(valid_beats[2].get("act", "")).lower()
+    ):
+        valid_beats[1], valid_beats[2] = valid_beats[2], valid_beats[1]
     data["beats"] = valid_beats
     data["short_title_es"] = sanitize_banned_words(str(data.get("short_title_es") or title))
     return data
