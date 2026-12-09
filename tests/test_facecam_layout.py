@@ -59,3 +59,19 @@ class TestRender(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBox2dAndMerge(unittest.TestCase):
+    def test_accepts_gemini_box_2d(self):
+        out = fl.parse_layout_json('{"facecam": {"box_2d": [7, 6, 339, 210]}, "burned_captions": {"y_top": 0.893, "y_bottom": 0.978}}')
+        self.assertAlmostEqual(out["facecam"]["x"], 0.006)
+        self.assertAlmostEqual(out["facecam"]["h"], 0.332)
+        self.assertAlmostEqual(out["burned_captions"]["y_top"], 0.893)
+
+    def test_merge_majority_and_median(self):
+        a = {"facecam": {"x": 0.7, "y": 0.0, "w": 0.2, "h": 0.3}, "burned_captions": None}
+        b = {"facecam": {"x": 0.8, "y": 0.0, "w": 0.2, "h": 0.3}, "burned_captions": None}
+        c = {"facecam": None, "burned_captions": None}
+        m = fl.merge_layouts([a, b, c])
+        self.assertAlmostEqual(m["facecam"]["x"], 0.75)
+        self.assertIsNone(fl.merge_layouts([a, c, c])["facecam"])

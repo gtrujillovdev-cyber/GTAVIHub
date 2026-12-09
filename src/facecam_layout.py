@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import json
 import re
+import statistics
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .config import FFMPEG_VIDEO_CODEC, FFMPEG_BITRATE_1080P, FFMPEG_THREADS, is_quant_busy
 
@@ -42,6 +43,16 @@ def _probe_size(video: Path) -> Tuple[int, int]:
     return int(w), int(h)
 
 
+def _from_box_2d(box: Any) -> Optional[Dict[str, float]]:
+    """Formato nativo de Gemini: [ymin, xmin, ymax, xmax] en escala 0-1000."""
+    try:
+        ymin, xmin, ymax, xmax = (float(v) for v in box)
+    except Exception:
+        return None
+    scale = 1000.0 if max(ymin, xmin, ymax, xmax) > 1.5 else 1.0
+    return {"x": xmin / scale, "y": ymin / scale, "w": (xmax - xmin) / scale, "h": (ymax - ymin) / scale}
+
+
 def parse_layout_json(text: str) -> Dict[str, Any]:
     """Extrae y valida el JSON de Gemini. Devuelve {"facecam": dict|None, "burned_captions": dict|None}."""
     m = re.search(r"\{.*\}", text or "", re.S)
@@ -51,6 +62,8 @@ def parse_layout_json(text: str) -> Dict[str, Any]:
         data = {}
     out: Dict[str, Any] = {"facecam": None, "burned_captions": None}
     fc = data.get("facecam")
+    if isinstance(fc, dict) and "box_2d" in fc:
+        fc = _from_box_2d(fc["box_2d"])
     if isinstance(fc, dict):
         try:
             x, y, w, h = (float(fc[k]) for k in ("x", "y", "w", "h"))
@@ -60,6 +73,9 @@ def parse_layout_json(text: str) -> Dict[str, Any]:
         except Exception:
             pass
     bc = data.get("burned_captions")
+    if isinstance(bc, dict) and "box_2d" in bc:
+        _b = _from_box_2d(bc["box_2d"])
+        bc = {"y_top": _b["y"], "y_bottom": _b["y"] + _b["h"]} if _b else None
     if isinstance(bc, dict):
         try:
             t, b = float(bc["y_top"]), float(bc["y_bottom"])
@@ -70,8 +86,34 @@ def parse_layout_json(text: str) -> Dict[str, Any]:
     return out
 
 
-def detect_stream_layout(video: Path, at_sec: float = 2.0) -> Dict[str, Any]:
-    frame = video.parent / f"_layout_{video.stem}.jpg"
+def merge_layouts(layouts: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Combina varias lecturas: mediana de las cajas válidas (Gemini varía entre llamadas)."""
+    out: Dict[str, Any] = {"facecam": None, "burned_captions": None}
+    fcs = [l["facecam"] for l in layouts if l.get("facecam")]
+    if fcs and len(fcs) * 2 >= len(layouts):
+        out["facecam"] = {k: statistics.median(f[k] for f in fcs) for k in ("x", "y", "w", "h")}
+    bcs = [l["burned_captions"] for l in layouts if l.get("burned_captions")]
+    if bcs and len(bcs) * 2 >= len(layouts):
+        out["burned_captions"] = {k: statistics.median(b[k] for b in bcs) for k in ("y_top", "y_bottom")}
+    return out
+
+
+def detect_stream_layout(video: Path, samples: Tuple[float, ...] = (2.0, 0.5, 0.8)) -> Dict[str, Any]:
+    """Mira 3 fotogramas (seg. 2, 50 % y 80 %) y se queda con la lectura mayoritaria."""
+    try:
+        dur = float(subprocess.run(["ffprobe", "-v", "quiet", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                    str(video)], capture_output=True, text=True, timeout=10).stdout.strip() or 0)
+    except Exception:
+        dur = 0.0
+    times = [t if t >= 1.0 else t * dur for t in samples if (t >= 1.0 or dur > 4)]
+    layouts = [_detect_one(video, t, i) for i, t in enumerate(times or [2.0])]
+    layout = merge_layouts(layouts)
+    print(f"[Facecam] Layout detectado: {layout}")
+    return layout
+
+
+def _detect_one(video: Path, at_sec: float, idx: int = 0) -> Dict[str, Any]:
+    frame = video.parent / f"_layout_{video.stem}_{idx}.jpg"
     try:
         subprocess.run(["ffmpeg", "-y", "-ss", f"{at_sec:.2f}", "-i", str(video), "-vframes", "1",
                         "-q:v", "4", "-vf", "scale=960:-2", str(frame)], capture_output=True, timeout=15)
@@ -83,9 +125,7 @@ def detect_stream_layout(video: Path, at_sec: float = 2.0) -> Dict[str, Any]:
             client=get_gemini_client(),
             contents=[types.Part.from_bytes(data=frame.read_bytes(), mime_type="image/jpeg"), _PROMPT],
         )
-        layout = parse_layout_json(getattr(resp, "text", "") or "")
-        print(f"[Facecam] Layout detectado: {layout}")
-        return layout
+        return parse_layout_json(getattr(resp, "text", "") or "")
     except Exception as e:
         print(f"[Facecam] Detección no disponible: {e}")
         return {"facecam": None, "burned_captions": None}
