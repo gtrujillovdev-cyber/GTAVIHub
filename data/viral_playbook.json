@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_updated": "2026-12-09T19:36:49.213902",
+  "last_updated": "2026-11-07T14:40:00.208936",
   "channel_diagnosis": {
     "identified_flaws": [
       "Títulos saturados de clichés repetitivos ('¡FILTRACIÓN ÉPICA!', '¡BRUTAL!').",
@@ -8,13 +8,7 @@
       "Contenido centrado en GTA Online en lugar de novedades exclusivas de GTA 6."
     ],
     "average_views": 1.0,
-    "completion_rate_estimate": "Baja (< 45%)",
-    "yt_analytics_status": {
-      "ok": true,
-      "status": "ok",
-      "reason": "",
-      "checked_at": "2026-12-09T19:36:49.213876"
-    }
+    "completion_rate_estimate": "Baja (< 45%)"
   },
   "competitor_benchmarks": {
     "winning_duration_range": [
