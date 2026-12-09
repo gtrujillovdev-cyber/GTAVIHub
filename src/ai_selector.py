@@ -319,7 +319,8 @@ def select_best_candidate_ai(
         cand_angle = classify_clip_angle(item.get("title") or "", item.get("uploader") or item.get("source_name") or "")
         if cand_angle in _penalized_topics:
             s -= 35.0
-        elif cand_angle in _boosted_topics:
+        elif cand_angle in _boosted_topics and not item.get("published_on"):
+            # Premiar el ángulo ganador solo con recompensas NUEVAS (no la misma ya publicada)
             s += 22.0
 
         # 4b. Enfoque Evergreen Post-Estreno (búsqueda activa de guías vs comparativas/noticias pasadas)

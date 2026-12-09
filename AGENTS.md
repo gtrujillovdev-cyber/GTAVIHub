@@ -48,8 +48,8 @@ Para evitar sobrecalentamiento, estrangulamiento térmico o degradación de los 
    - La resiliencia está garantizada mediante `/usr/sbin/cron` (`*/5 * * * * ~/GTAVIHub/deploy/launchd/watchdog.sh`).
    - El watchdog verifica cada 5 minutos la salud de `main.py --telegram` y lo resucita automáticamente si cayó o tras el reinicio preventivo diario de las **04:30 CET** (`com.gatdseq.maintenance`).
 2. **Tareas Programadas en Horas Punta (Sweet Spot Algorítmico - 4 Vídeos/Día)**:
-   - Registradas en cron con 15 minutos de anticipación (**10:45**, **14:15**, **17:45** y **20:45 CET**) para que la ingesta, renderizado con FFmpeg (limitado por GaTDSEQ), subida e indexación algorítmica culminen exactamente listos para los 4 picos de audiencia diarios (**11:00**, **14:30**, **18:00** y **21:00 CET** en España y LatAm).
-   - **Rastreador Nocturno de Likes de X (`00:02 CET`)**: `scripts/x_daily_scout.py` inspecciona los 'Me gusta' de la cuenta (@GaBtc1888) en X cada medianoche, extrayendo nuevos creadores de guías, localizaciones y secretos para auto-registrarlos en `config/channels.json` y enviar reporte a Telegram.
+   - Los turnos de publicación ya **no** están en cron: los genera `src/adaptive_scheduler.py` (`generate_daily_schedule()`) dentro del propio bot `main.py --telegram`, orientados a los picos de audiencia (**11:00**, **14:30**, **18:00** y **21:00 CET** en España y LatAm). En cron solo quedan el watchdog, `check_views_notify.py` (cada 30 min), la purga de Telegram (03:30), el scorecard semanal (domingo 20:00) y la actualización de yt-dlp (lunes 04:15).
+   - **Rastreador de Likes de X**: `scripts/x_daily_scout.py` inspecciona los 'Me gusta' de la cuenta (@GaBtc1888) y auto-registra creadores de guías en `config/channels.json`. ⚠️ A 2026-12-09 su entrada `00:02` **no está en el crontab** de producción (última ejecución registrada: 2026-12-06); el bot sí ejecuta el X Scout desde Telegram.
 3. **Prevención de Suspensión**:
    - En el host headless, mantener `sudo pmset -c disablesleep 1` activo.
 4. **Salida de Logs en Tiempo Real**:
@@ -66,6 +66,8 @@ Para evitar sobrecalentamiento, estrangulamiento térmico o degradación de los 
 3. **Cero Basura en el Entorno**:
    - Jamás dejar archivos `test_*.py`, `scratch_*`, `tmp_*` o `debug_*` sueltos en la raíz.
    - Las pruebas automatizadas deben residir en `tests/` y validarse con `python -m unittest discover -s tests`.
+   - **Sandbox de tests:** al ejecutarse bajo `unittest`, `src/config.py` redirige `DATA_DIR` y `CONFIG_DIR` a una copia temporal y `get_api_url()` de Telegram devuelve `None` (sin envíos reales). Todo módulo nuevo debe construir sus rutas de estado desde `DATA_DIR`, nunca desde `BASE_DIR / "data"`. Aun así, no ejecutar la batería en el host de producción.
+   - **Entorno local:** `~/Documents` está sincronizado con iCloud, que corrompe los venvs (duplicados `* 2.*` y ficheros desalojados). El venv real vive en `~/.venvs/gtavihub` y `.venv` es un enlace simbólico a él.
    - Limpiar proactivamente `.DS_Store` y `__pycache__` fuera del `.venv`.
 
 ---
@@ -99,6 +101,7 @@ Para evitar sobrecalentamiento, estrangulamiento térmico o degradación de los 
 2. **Ingesta Bajo Demanda de Enlaces**:
    - Al pegar cualquier enlace de YouTube o TikTok en el bot, se analizan los metadatos y se despliega un selector interactivo inline (`⚡ Short Hormozi`, `🎙️ Doblaje Neural`, `💬 Solo Subtítulos`).
 3. **Modo Co-Pilot (Puerta de Enlace Humana + Voz Humana Híbrida 80/20):**
+   - **Ventana de veto (estado real en producción, 2026-12-09):** con `COPILOT_AUTO_APPROVE_ENABLED=true` y `COPILOT_AUTO_APPROVE_SECONDS=600` en el `.env` del host, el vídeo se publica solo si el operador no lo veta en 10 minutos. Para exigir aprobación táctil estricta, poner `COPILOT_AUTO_APPROVE_ENABLED=false`.
    - Pausa la publicación de cualquier vídeo y envía una vista previa a Telegram con botones `[✅ Publicar en Todas las Redes]`, `[❌ Descartar y Borrar]` y `[🎙️ Grabar mi voz (20s)]`, junto con el guion listo para leer.
    - Al responder con una nota de voz en Telegram, `replace_pending_video_voice()` limpia el audio humano (`prepare_human_voiceover()`), re-renderiza desde el vídeo base sin subtítulos quemados sincronizando Karaoke vía `Groq Whisper` y reenvía la vista previa; los vídeos aprobados o descartados purgan automáticamente tanto el vídeo final como el base (`Regla 0 Bytes`).
 4. **Telemetría y Métricas en Vivo**:

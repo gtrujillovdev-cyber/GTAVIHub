@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 from urllib.parse import urlparse
 
-from .config import BASE_DIR
+from .config import CONFIG_DIR
 
-STREAMERS_FILE = BASE_DIR / "config" / "streamers.json"
+STREAMERS_FILE = CONFIG_DIR / "streamers.json"
 
 STREAM_HOSTS = ("twitch.tv", "kick.com")
 

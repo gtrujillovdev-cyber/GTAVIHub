@@ -19,6 +19,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
+from src.log_redaction import install_log_redaction  # noqa: E402
 
 from dotenv import load_dotenv
 load_dotenv(BASE_DIR / ".env")
@@ -151,6 +152,7 @@ def main():
 
 
 if __name__ == "__main__":
+    install_log_redaction()
     main()
     try:
         from src.performance_tracker import fetch_pending_metrics, sync_live_channel_metrics

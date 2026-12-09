@@ -271,6 +271,8 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
         if multiplatform_results.get("youtube"):
             yt_res = str(multiplatform_results["youtube"])
             uploaded_yt_id = yt_res.split("youtu.be/")[-1] if "youtu.be/" in yt_res else yt_res
+    elif metadata.get("allowed_platforms") is not None and "youtube" not in metadata.get("allowed_platforms"):
+        print(f"[Co-Pilot] YouTube excluido para {video_id} (ya publicado allí). Omitiendo subida directa.")
     else:
         from .uploader import upload_to_youtube
         uploaded_yt_id = upload_to_youtube(

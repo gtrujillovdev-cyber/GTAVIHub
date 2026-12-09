@@ -403,9 +403,265 @@ def record_rejected_video(video_id: str, reason: str = "") -> None:
         pass
 
 
+# ── Escudo Anti-Republicación por Plataforma ────────────────────────────────
+# El bucle cerrado de rendimiento (priority_keywords / boosted_topics) busca activamente
+# más vídeos sobre los temas ganadores. Sin este escudo, la MISMA recompensa (ej. "Bugatti Divo
+# gratis") subida por otro creador pasaba el filtro por ID y por título y se volvía a publicar.
+# Aquí se construye una huella de todo lo publicado (processed.json + performance_records.json)
+# con las plataformas donde ya salió, y se recortan las plataformas destino del candidato.
+
+ALL_PUBLISH_PLATFORMS = ("youtube", "tiktok", "instagram", "x")
+PERFORMANCE_RECORDS_FILE = DATA_DIR / "performance_records.json"
+_PUBLISHED_STATUSES = ("completed", "published_via_copilot")
+
+# Palabras de guía/clickbait que NO identifican la recompensa concreta (sin acentos).
+_SUBJECT_GENERIC = {
+    # verbos y conectores de guía
+    "how", "where", "find", "finding", "get", "getting", "make", "makes", "keep", "need", "must",
+    "dont", "didnt", "know", "miss", "here", "this", "that", "these", "those", "your", "you",
+    "with", "from", "into", "after", "before", "every", "about", "what", "when", "only", "still",
+    "como", "donde", "conseguir", "consigue", "consigues", "obtener", "encontrar", "este", "esta",
+    "estos", "estas", "aqui", "todo", "todos", "toda", "todas", "cada", "sabias", "tienes", "puedes",
+    "hacer", "haz", "mira", "nadie", "sobre", "antes", "despues", "solo", "sin", "tus",
+    # adjetivos/ganchos
+    "free", "gratis", "hidden", "oculto", "oculta", "ocultos", "ocultas", "secret", "secrets",
+    "secreto", "secreta", "secretos", "secretas", "best", "mejor", "mejores", "rare", "raro", "rara",
+    "exotic", "exotico", "unlimited", "infinite", "infinito", "fast", "rapido", "rapida", "easy",
+    "facil", "insane", "increible", "brutal", "epic", "epico", "huge", "real", "life", "looks",
+    "look", "like", "legendary", "legendaria", "legendario", "exclusive", "exclusivo", "nuevo",
+    "nueva", "nuevos", "nuevas", "top", "rich", "rico", "tracker", "things", "cosas", "early",
+    "first", "primer", "primera", "primeros", "last", "ultimo", "ultima", "easter", "egg", "eggs",
+    # categorías genéricas (el ángulo sigue premiándose aparte)
+    "location", "locations", "ubicacion", "ubicaciones", "guide", "guia", "guias", "tutorial",
+    "car", "cars", "coche", "coches", "supercar", "supercars", "supercoche", "supercoches",
+    "vehicle", "vehicles", "vehiculo", "vehiculos", "money", "dinero", "cash", "glitch", "method",
+    "metodo", "weapon", "weapons", "arma", "armas", "gun", "guns", "rifle", "bunker", "reward",
+    "recompensa", "mercancia", "mission", "missions", "mision", "misiones", "story", "mode", "modo",
+    "historia", "online", "game", "juego", "gameplay", "video", "videos", "minutes", "minutos",
+    "mins", "part", "parte", "espanol", "english", "gaming",
+    # mundo y protagonistas (demasiado amplios para identificar un clip)
+    "vice", "city", "leonida", "miami", "map", "mapa", "jason", "lucia",
+}
+
+
+def _strip_accents_lower(text: str) -> str:
+    import unicodedata
+    norm = unicodedata.normalize("NFKD", (text or "").lower())
+    return "".join(ch for ch in norm if not unicodedata.combining(ch))
+
+
+def _extract_subject_tokens(text: str) -> set:
+    """Tokens que identifican la recompensa/entidad concreta (ej. {'bugatti', 'divo'})."""
+    cleaned = _strip_accents_lower(_strip_franchise_tokens_for_dedup(text))
+    words = re.findall(r"[a-z0-9]+", cleaned)
+    return {
+        w for w in words
+        if len(w) >= 4 and not w.isdigit() and w not in _STOPWORDS and w not in _SUBJECT_GENERIC
+    }
+
+
+_YT_ID_RE = re.compile(r"(?:youtu\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})")
+
+
+def _youtube_id_from_url(url: str) -> str:
+    m = _YT_ID_RE.search(str(url or ""))
+    return m.group(1) if m else ""
+
+
+def _active_publish_platforms() -> set:
+    """Plataformas que hoy pueden recibir una subida (límite diario > 0 y no desactivadas)."""
+    import os
+
+    def _limit(var: str, default: str) -> int:
+        try:
+            return int(os.getenv(var, default))
+        except (TypeError, ValueError):
+            return 0
+
+    base = os.getenv("MAX_DAILY_UPLOADS", "3")
+    active = set()
+    if _limit("MAX_DAILY_UPLOADS_YOUTUBE", base) > 0:
+        active.add("youtube")
+    if _limit("MAX_DAILY_UPLOADS_TIKTOK", base) > 0:
+        active.add("tiktok")
+    if (
+        os.getenv("ENABLE_INSTAGRAM", "true").lower() in ("true", "1", "yes")
+        and _limit("MAX_DAILY_UPLOADS_INSTAGRAM", base) > 0
+    ):
+        active.add("instagram")
+    if _limit("MAX_DAILY_UPLOADS_X", "4") > 0:
+        active.add("x")
+    return active
+
+
+def _platforms_of_processed_entry(entry: Dict[str, Any]) -> set:
+    platforms = set()
+    multi = entry.get("multiplatform")
+    if isinstance(multi, dict):
+        for plat, val in multi.items():
+            if val and str(val).startswith("http"):
+                platforms.add(str(plat).lower())
+    if str(entry.get("youtube_uploaded_url") or "").startswith("http") or entry.get("uploaded_youtube_id"):
+        platforms.add("youtube")
+    # Entradas antiguas publicadas sin detalle de plataforma: asumir todas (conservador)
+    return platforms or {"*"}
+
+
+def _platforms_of_performance_record(rec: Dict[str, Any]) -> set:
+    platforms = set()
+    if rec.get("youtube_video_id") or _youtube_id_from_url(rec.get("youtube_url") or ""):
+        platforms.add("youtube")
+    if rec.get("tiktok_video_id") or str(rec.get("tiktok_url") or "").startswith("http"):
+        platforms.add("tiktok")
+    if str(rec.get("x_url") or "").startswith("http"):
+        platforms.add("x")
+    if str(rec.get("instagram_url") or "").startswith("http"):
+        platforms.add("instagram")
+    return platforms or {"*"}
+
+
+def _make_fingerprint(ids: set, titles: List[str], platforms: set) -> Dict[str, Any]:
+    subjects: List[set] = []
+    clean_titles: List[str] = []
+    for t in titles:
+        if not t:
+            continue
+        subj = _extract_subject_tokens(t)
+        if subj:
+            subjects.append(subj)
+        ct = _strip_franchise_tokens_for_dedup(t)
+        if ct:
+            clean_titles.append(ct)
+    return {
+        "ids": {str(i) for i in ids if i},
+        "subjects": subjects,
+        "titles": clean_titles,
+        "platforms": set(platforms),
+    }
+
+
+def load_published_fingerprints(
+    processed_entries: Optional[List[Dict[str, Any]]] = None,
+    performance_records: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Huellas de TODO lo publicado (sin ventana): IDs de origen, ID YouTube del origen,
+    tokens de la recompensa y títulos (origen + título publicado), con sus plataformas.
+    """
+    if processed_entries is None:
+        processed_entries = []
+        if PROCESSED_FILE.exists():
+            try:
+                processed_entries = json.loads(PROCESSED_FILE.read_text(encoding="utf-8")) or []
+            except Exception:
+                processed_entries = []
+    if performance_records is None:
+        performance_records = []
+        perf_file = PERFORMANCE_RECORDS_FILE
+        if perf_file.exists():
+            try:
+                performance_records = json.loads(perf_file.read_text(encoding="utf-8")) or []
+            except Exception:
+                performance_records = []
+
+    fingerprints: List[Dict[str, Any]] = []
+    for e in processed_entries if isinstance(processed_entries, list) else []:
+        if not isinstance(e, dict) or e.get("status") not in _PUBLISHED_STATUSES:
+            continue
+        ids = {e.get("id"), _youtube_id_from_url(e.get("url") or ""), e.get("uploaded_youtube_id")}
+        titles = [e.get("title") or "", e.get("original_title") or "", e.get("youtube_title") or ""]
+        fingerprints.append(_make_fingerprint(ids, titles, _platforms_of_processed_entry(e)))
+
+    for r in performance_records if isinstance(performance_records, list) else []:
+        if not isinstance(r, dict):
+            continue
+        ids = {r.get("video_id"), r.get("youtube_video_id")}
+        titles = [r.get("title") or "", r.get("original_title") or ""]
+        fingerprints.append(_make_fingerprint(ids, titles, _platforms_of_performance_record(r)))
+
+    return fingerprints
+
+
+def _subject_matches(cand_subject: set, pub_subject: set) -> bool:
+    if not cand_subject or not pub_subject:
+        return False
+    shared = cand_subject & pub_subject
+    if len(shared) >= 2:
+        return True
+    # Recompensa de una sola palabra distintiva (ej. 'emerus') presente en ambos lados
+    return len(shared) == 1 and (len(cand_subject) == 1 or len(pub_subject) == 1)
+
+
+def published_platforms_for_candidate(
+    cand: Dict[str, Any],
+    fingerprints: List[Dict[str, Any]],
+) -> set:
+    """Devuelve las plataformas donde ya se publicó este clip o la misma recompensa ('*' = todas)."""
+    cand_ids = {
+        str(x) for x in (
+            cand.get("id"), cand.get("video_id"), _youtube_id_from_url(cand.get("url") or "")
+        ) if x
+    }
+    title = cand.get("title") or ""
+    cand_subject = _extract_subject_tokens(title)
+    cand_clean = _strip_franchise_tokens_for_dedup(title)
+
+    blocked: set = set()
+    for fp in fingerprints:
+        hit = bool(cand_ids & fp["ids"]) or any(
+            _subject_matches(cand_subject, subj) for subj in fp["subjects"]
+        )
+        if not hit and cand_clean:
+            hit = any(
+                difflib.SequenceMatcher(None, cand_clean, pt).ratio() >= 0.72 for pt in fp["titles"]
+            )
+        if hit:
+            blocked |= fp["platforms"]
+    return blocked
+
+
+def exclude_already_published(
+    candidates: List[Dict[str, Any]],
+    fingerprints: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Quita de cada candidato las plataformas donde ya se publicó ese clip o la misma recompensa.
+    Si no le queda ninguna plataforma activa, se descarta. No toca el score ni la señal de rendimiento.
+    """
+    if not candidates:
+        return []
+    if fingerprints is None:
+        fingerprints = load_published_fingerprints()
+    if not fingerprints:
+        return list(candidates)
+
+    active = _active_publish_platforms()
+    kept: List[Dict[str, Any]] = []
+    for cand in candidates:
+        blocked = published_platforms_for_candidate(cand, fingerprints)
+        if not blocked:
+            kept.append(cand)
+            continue
+        title = (cand.get("title") or "")[:60]
+        target = [p for p in (cand.get("allowed_platforms") or ALL_PUBLISH_PLATFORMS)]
+        remaining = [] if "*" in blocked else [p for p in target if p not in blocked]
+        if not any(p in active for p in remaining):
+            print(f"[Anti-Republicación] Descartado (ya publicado en {sorted(blocked)}): '{title}'")
+            continue
+        cand_copy = dict(cand)
+        cand_copy["allowed_platforms"] = remaining
+        cand_copy["published_on"] = sorted(blocked)
+        if "instagram" not in remaining:
+            cand_copy["block_instagram"] = True
+        print(f"[Anti-Republicación] '{title}' ya publicado en {sorted(blocked)} → solo {remaining}")
+        kept.append(cand_copy)
+    return kept
+
+
 def filter_repetitive_candidates(
     candidates: List[Dict[str, Any]],
-    processed_entries: Optional[List[Dict[str, Any]]] = None
+    processed_entries: Optional[List[Dict[str, Any]]] = None,
+    performance_records: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Escudo Anti-Repetición Semántica y Temática:
@@ -415,6 +671,9 @@ def filter_repetitive_candidates(
     if not candidates:
         return []
 
+    # Con historial explícito (tests / llamadas aisladas) no mezclar performance_records.json real
+    if processed_entries is not None and performance_records is None:
+        performance_records = []
     if processed_entries is None:
         processed_entries = []
         if PROCESSED_FILE.exists():
@@ -425,6 +684,10 @@ def filter_repetitive_candidates(
                 processed_entries = []
 
     processed_ids = {e.get("id") for e in processed_entries if e.get("id")}
+    published_fingerprints = load_published_fingerprints(
+        processed_entries=processed_entries,
+        performance_records=performance_records,
+    )
     # Si se pasan processed_entries explícitamente (ej. tests), usar todo el conjunto provisto.
     # Si viene del PROCESSED_FILE general en producción, filtrar solo publicaciones reales y rechazos explícitos del operador,
     # excluyendo estados técnicos o saltados en staging ('staged_copilot', 'skipped', 'skipped_static_visuals')
@@ -527,6 +790,9 @@ def filter_repetitive_candidates(
             cand_copy["cooldown_applied"] = True
 
         filtered.append(cand_copy)
+
+    # 4. Escudo anti-republicación por plataforma (historial publicado completo, no solo 40 entradas)
+    filtered = exclude_already_published(filtered, fingerprints=published_fingerprints)
 
     if rc_dirty:
         try:

@@ -24,6 +24,39 @@ def _resolve_project_path(raw: str, default_subdir: str) -> Path:
 
 CONFIG_DIR = BASE_DIR / "config"
 DATA_DIR = BASE_DIR / "data"
+
+
+def _running_under_unittest() -> bool:
+    """True si el proceso es `python -m unittest ...` o un `tests/test_*.py` ejecutado directamente."""
+    main_mod = sys.modules.get("__main__")
+    spec_name = str(getattr(getattr(main_mod, "__spec__", None), "name", "") or "")
+    if spec_name.startswith("unittest"):
+        return True
+    argv0 = Path(sys.argv[0]).name if sys.argv and sys.argv[0] else ""
+    return "unittest" in sys.modules and argv0.startswith("test_")
+
+
+# Sandbox de tests: la batería trabaja sobre una COPIA temporal de data/ y config/.
+# Sin esto, los tests reescribían channels.json, copilot_state.json, el playbook viral,
+# la caché de rechazados... y en el host de producción podían pisar el estado vivo del bot.
+RUNNING_TESTS = _running_under_unittest() or os.getenv("GTAVI_TEST_SANDBOX", "").lower() in ("1", "true", "yes")
+if RUNNING_TESTS:
+    import atexit
+    import shutil
+    import tempfile
+
+    _sandbox_root = Path(tempfile.mkdtemp(prefix="gtavi_test_sandbox_"))
+    # Las cookies de YouTube no hacen falta en tests: no se copian fuera del proyecto.
+    _ignore_secrets = shutil.ignore_patterns("*cookie*", "*.mp4", "*.mp3", "*.wav")
+    for _src_dir, _name in ((DATA_DIR, "data"), (CONFIG_DIR, "config")):
+        if _src_dir.exists():
+            shutil.copytree(_src_dir, _sandbox_root / _name, ignore=_ignore_secrets)
+        else:
+            (_sandbox_root / _name).mkdir(parents=True, exist_ok=True)
+    DATA_DIR = _sandbox_root / "data"
+    CONFIG_DIR = _sandbox_root / "config"
+    atexit.register(shutil.rmtree, _sandbox_root, True)
+
 OUTPUT_DIR = _resolve_project_path(os.getenv("OUTPUT_DIR", ""), "output")
 TEMP_DIR = _resolve_project_path(os.getenv("TEMP_DIR", ""), "temp")
 LOGS_DIR = BASE_DIR / "logs"

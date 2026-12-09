@@ -17,12 +17,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 
-from .config import BASE_DIR
+from .config import BASE_DIR, DATA_DIR
 from .viral_discovery import calculate_virality_score
 
 X_PROFILE_DIR = BASE_DIR / "assets" / ".browser_profiles" / "x_user_data"
 X_STORAGE_STATE_FILE = BASE_DIR / "assets" / ".browser_profiles" / "x_storage_state.json"
-X_TASTE_PROFILE_FILE = BASE_DIR / "data" / "x_taste_profile.json"
+X_TASTE_PROFILE_FILE = DATA_DIR / "x_taste_profile.json"
 
 GTA6_KEYWORDS = [
     "gta 6", "gta vi", "grand theft auto 6", "grand theft auto vi",

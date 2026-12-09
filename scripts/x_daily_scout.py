@@ -16,6 +16,7 @@ from datetime import datetime
 # Añadir raíz al PYTHONPATH
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
+from src.log_redaction import install_log_redaction  # noqa: E402
 
 from src.x_scout import scan_x_timeline, ingest_x_likes_as_sources
 from src.telegram_bot import send_telegram_alert
@@ -63,4 +64,5 @@ def run_daily_x_scout():
             pass
 
 if __name__ == "__main__":
+    install_log_redaction()
     run_daily_x_scout()

@@ -5,9 +5,9 @@ from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Tuple
 
-from .config import BASE_DIR, PROCESSED_FILE
+from .config import BASE_DIR, DATA_DIR, PROCESSED_FILE
 
-POLICY_AUDIT_FILE = BASE_DIR / "data" / ".policy_audit.json"
+POLICY_AUDIT_FILE = DATA_DIR / ".policy_audit.json"
 
 # Directrices actualizadas de las 3 plataformas principales (YouTube, TikTok, Meta/Instagram)
 PLATFORM_POLICIES = {

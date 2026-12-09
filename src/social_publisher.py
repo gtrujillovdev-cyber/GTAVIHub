@@ -10,7 +10,7 @@ from datetime import datetime, date
 from typing import Optional, Dict, Any, List
 
 from .config import (
-    BASE_DIR, OUTPUT_DIR, LOGS_DIR, PROCESSED_FILE, BUSINESS_EMAIL,
+    BASE_DIR, DATA_DIR, OUTPUT_DIR, LOGS_DIR, PROCESSED_FILE, BUSINESS_EMAIL,
     MONETIZATION_AFFILIATE_URL, ENABLE_AFFILIATE_CTAS,
     AFFILIATE_CTA_TIKTOK, AFFILIATE_CTA_INSTAGRAM,
     TEMP_DIR, FFMPEG_VIDEO_CODEC, FFMPEG_THREADS, is_quant_busy
@@ -21,7 +21,7 @@ from .translator import to_unicode_bold, truncate_on_word_boundary
 
 # Directorio persistente para la sesión del navegador (TikTok / Instagram)
 BROWSER_PROFILE_DIR = BASE_DIR / "assets" / ".browser_profiles"
-TIKTOK_COOLDOWN_FILE = BASE_DIR / "data" / "tiktok_cooldown.json"
+TIKTOK_COOLDOWN_FILE = DATA_DIR / "tiktok_cooldown.json"
 
 
 def prepare_social_compatible_video(video_path: Path) -> tuple[Path, bool]:

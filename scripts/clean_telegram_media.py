@@ -23,7 +23,11 @@ import requests
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+from src.log_redaction import install_log_redaction  # noqa: E402
+from src.config import DATA_DIR  # noqa: E402  (respeta el sandbox de tests)
+
 MEDIA_LOG_FILE = DATA_DIR / "telegram_media_log.json"
 TELEGRAM_MAX_DELETE_AGE_SEC = 47.5 * 3600  # Margen seguro bajo límite estricto de 48h
 
@@ -170,4 +174,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    install_log_redaction()
     sys.exit(main())
