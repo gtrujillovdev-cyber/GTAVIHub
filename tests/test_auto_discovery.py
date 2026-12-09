@@ -1,40 +1,37 @@
 import unittest
 import json
+import tempfile
 import shutil
 from pathlib import Path
-from src.config import DATA_DIR, CHANNELS_FILE
+from unittest.mock import patch
+
+import src.channels as channels_mod
 from src.channels import (
     auto_register_source_from_metadata,
     get_discovered_sources_report,
-    DISCOVERED_CHANNELS_FILE
 )
 
 class TestAutoDiscovery(unittest.TestCase):
+    """Trabaja sobre copias temporales: nunca toca config/channels.json ni data/ reales."""
+
     def setUp(self):
-        # Backup files
-        self.orig_channels = None
-        if CHANNELS_FILE.exists():
-            self.orig_channels = CHANNELS_FILE.read_text(encoding="utf-8")
+        self.tmp_dir = Path(tempfile.mkdtemp(prefix="gtavi_autodisc_"))
+        self.channels_file = self.tmp_dir / "channels.json"
+        self.discovered_file = self.tmp_dir / "discovered_channels.json"
+        self.channels_file.write_text(json.dumps({"channels": [], "search_queries": []}), encoding="utf-8")
+        self.discovered_file.write_text(json.dumps({}), encoding="utf-8")
 
-        self.orig_discovered = None
-        if DISCOVERED_CHANNELS_FILE.exists():
-            self.orig_discovered = DISCOVERED_CHANNELS_FILE.read_text(encoding="utf-8")
-
-        # Initialize mock clean environment
-        CHANNELS_FILE.write_text(json.dumps({"channels": [], "search_queries": []}), encoding="utf-8")
-        DISCOVERED_CHANNELS_FILE.write_text(json.dumps({}), encoding="utf-8")
+        self._patchers = [
+            patch.object(channels_mod, "CHANNELS_FILE", self.channels_file),
+            patch.object(channels_mod, "DISCOVERED_CHANNELS_FILE", self.discovered_file),
+        ]
+        for p in self._patchers:
+            p.start()
 
     def tearDown(self):
-        # Restore files
-        if self.orig_channels is not None:
-            CHANNELS_FILE.write_text(self.orig_channels, encoding="utf-8")
-        elif CHANNELS_FILE.exists():
-            CHANNELS_FILE.unlink()
-
-        if self.orig_discovered is not None:
-            DISCOVERED_CHANNELS_FILE.write_text(self.orig_discovered, encoding="utf-8")
-        elif DISCOVERED_CHANNELS_FILE.exists():
-            DISCOVERED_CHANNELS_FILE.unlink()
+        for p in self._patchers:
+            p.stop()
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
     def test_auto_register_new_source(self):
         mock_meta = {
@@ -59,12 +56,12 @@ class TestAutoDiscovery(unittest.TestCase):
         self.assertEqual(res["occurrences"], 1)
 
         # Check discovered_channels.json
-        with open(DISCOVERED_CHANNELS_FILE, "r", encoding="utf-8") as f:
+        with open(self.discovered_file, "r", encoding="utf-8") as f:
             disc = json.load(f)
         self.assertTrue(any("CanalPruebaGTA" in k or v.get("name") == "CanalPruebaGTA" for k, v in disc.items()))
 
         # Check channels.json
-        with open(CHANNELS_FILE, "r", encoding="utf-8") as f:
+        with open(self.channels_file, "r", encoding="utf-8") as f:
             cfg = json.load(f)
         self.assertTrue(any(c["name"].startswith("CanalPruebaGTA") for c in cfg.get("channels", [])))
 
@@ -91,7 +88,7 @@ class TestAutoDiscovery(unittest.TestCase):
         self.assertEqual(res2["occurrences"], 2)
 
         # Check sample titles
-        with open(DISCOVERED_CHANNELS_FILE, "r", encoding="utf-8") as f:
+        with open(self.discovered_file, "r", encoding="utf-8") as f:
             disc = json.load(f)
         found = next((v for v in disc.values() if v.get("name") == "CreadorRecurrente"), None)
         self.assertIsNotNone(found)

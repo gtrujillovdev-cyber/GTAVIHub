@@ -68,6 +68,11 @@ URL_PATTERN = re.compile(
 # ═══════════════════════════════════════════════════════════════════
 
 def get_api_url(method: str) -> Optional[str]:
+    # En la batería de tests nunca se habla con la API real de Telegram: antes cada
+    # ejecución enviaba vídeos de prueba (talk123/split123) al chat del operador.
+    from .config import RUNNING_TESTS
+    if RUNNING_TESTS and os.getenv("GTAVI_ALLOW_TELEGRAM_IN_TESTS", "").lower() not in ("1", "true", "yes"):
+        return None
     token = os.getenv("TELEGRAM_BOT_TOKEN") or TELEGRAM_BOT_TOKEN
     if not token:
         return None

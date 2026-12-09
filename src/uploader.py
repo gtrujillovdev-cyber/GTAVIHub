@@ -8,7 +8,7 @@ from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-from .config import BASE_DIR
+from .config import BASE_DIR, DATA_DIR
 from .translator import truncate_on_word_boundary
 
 SCOPES = [
@@ -21,9 +21,9 @@ SCOPES = [
 
 TOKEN_FILE = BASE_DIR / "token.json"
 TOKEN_EXTRA_FILE = BASE_DIR / "token_extra.json"
-BOOST_STATE_FILE = BASE_DIR / "data" / "engagement_boost.json"
-UPLOAD_COOLDOWN_FILE = BASE_DIR / "data" / "upload_cooldown.json"
-YOUTUBE_PAUSE_FILE = BASE_DIR / "data" / "youtube_cooldown_until.txt"
+BOOST_STATE_FILE = DATA_DIR / "engagement_boost.json"
+UPLOAD_COOLDOWN_FILE = DATA_DIR / "upload_cooldown.json"
+YOUTUBE_PAUSE_FILE = DATA_DIR / "youtube_cooldown_until.txt"
 
 
 def _is_youtube_upload_blocked_by_cooldown(title: str, privacy_status: str) -> tuple[bool, str]:

@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
+from src.log_redaction import install_log_redaction  # noqa: E402
 load_dotenv(BASE_DIR / ".env")
 
 from src.performance_tracker import (
@@ -93,4 +94,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    install_log_redaction()
     sys.exit(main())

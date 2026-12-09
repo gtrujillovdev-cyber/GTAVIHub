@@ -1,4 +1,11 @@
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import src.config as config_mod
+import src.copilot as copilot_mod
 from src.telegram_bot import (
     URL_PATTERN,
     get_persistent_menu_keyboard,
@@ -22,6 +29,25 @@ from src.copilot import (
 )
 
 class TestTelegramBot(unittest.TestCase):
+    """Aísla data/ en un directorio temporal: ni copilot_state.json, ni heartbeat.txt,
+    ni pending_approvals/ reales se tocan, y no se mata ningún proceso del sistema."""
+
+    def setUp(self):
+        self.tmp_dir = Path(tempfile.mkdtemp(prefix="gtavi_tg_"))
+        (self.tmp_dir / "pending_approvals").mkdir()
+        self._patchers = [
+            patch.object(config_mod, "DATA_DIR", self.tmp_dir),
+            patch.object(copilot_mod, "COPILOT_STATE_FILE", self.tmp_dir / "copilot_state.json"),
+            patch.object(copilot_mod, "PENDING_DIR", self.tmp_dir / "pending_approvals"),
+        ]
+        for p in self._patchers:
+            p.start()
+
+    def tearDown(self):
+        for p in self._patchers:
+            p.stop()
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
     def test_url_pattern_detection(self):
         yt_urls = [
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
@@ -132,14 +158,16 @@ class TestTelegramBot(unittest.TestCase):
 
     def test_heartbeat_and_subprocesses_cleanup(self):
         update_heartbeat()
-        from src.config import DATA_DIR
-        hb_file = DATA_DIR / "heartbeat.txt"
+        hb_file = self.tmp_dir / "heartbeat.txt"
         self.assertTrue(hb_file.exists())
         val = int(hb_file.read_text().strip())
         self.assertGreater(val, 1700000000)
 
-        # Matar subprocesos huérfanos sin excepción
-        kill_hung_subprocesses()
+        # Matar subprocesos huérfanos sin excepción (sin lanzar pkill de verdad:
+        # en el host real mataría ffmpeg/yt-dlp de un render en curso)
+        with patch("src.telegram_bot.subprocess.run") as fake_run:
+            kill_hung_subprocesses()
+        self.assertTrue(any("pkill" in c.args[0] for c in fake_run.call_args_list))
 
         # send_telegram_video con archivo inexistente devuelve False limpiamente
         from pathlib import Path
