@@ -927,7 +927,7 @@ def process_single_video(
         is_official_content=is_official_content,
         archetype=archetype,
         format_preset=target_preset,
-        context_badge=metadata.get("context_badge", ""),
+        context_badge=(f"CLIP: @{creator_name.lstrip('@')}" if CLIPPER_MODE and creator_name else metadata.get("context_badge", "")),
         cached_dimensions=(width, height),
         caspahz_style=is_caspahz_guide,
         cover_image_path=caspahz_cover_path if yt_cover_sec > 0.0 else None,

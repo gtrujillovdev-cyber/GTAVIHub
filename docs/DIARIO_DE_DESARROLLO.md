@@ -4,6 +4,16 @@ Este documento recoge de forma cronológica los hitos de ingeniería, arquitectu
 
 ---
 
+## [2026-12-09] — Pivote "Alfa Clipero": de guías dobladas a clips de streamers
+
+Aplicación de `docs/PROMPT_SESION_ALFA.md` (plan en `docs/PLAN_CLIPERO.md`). El pipeline resubía guías editadas por YouTubers con voz TTS encima, que es lo que YouTube y TikTok tratan como contenido reutilizado.
+
+- **`CLIPPER_MODE` (activo por defecto, `src/config.py`, `src/clipper_policy.py`, `src/pipeline.py`):** solo fuentes de Twitch/Kick o de `config/streamers.json`; sin doblaje TTS, compilador Multi-Beat, comentario editorial generado ni portadas IA; 1080×1920; `COPILOT_AUTO_APPROVE_SECONDS=0`; crédito `CLIP: @streamer` en pantalla.
+- **Ingesta (`src/twitch_ingest.py`):** clips más vistos de las últimas 48 h por streamer. Con `TWITCH_CLIENT_ID`/`TWITCH_CLIENT_SECRET` usa Helix y filtra por el juego GTA VI; sin credenciales, yt-dlp sobre la página de clips. `main.py --auto` la usa en modo Clipero.
+- **Datos reales:** simulaciones a `data/deprecated/`, fallback inventado de `traffic_sentinel` desactivado, `scripts/export_youtube_metrics.py` exporta métricas de YouTube Analytics a CSV.
+
+---
+
 ## [2026-12-08] — Erradicación de Miniaturas de Mapa en YouTube Shorts & Portadas IA 9:16 Cinematográficas
 
 Auditoría visual sobre los últimos 6 Shorts publicados en `@gtavihubextra` (`vBY6fxcwnjA`..`RAny32YyxPw`) detectando las 3 causas raíz que mostraban mapas en la pestaña Shorts (`oar2.jpg`) y en `maxresdefault.jpg`:

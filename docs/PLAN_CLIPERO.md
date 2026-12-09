@@ -2,7 +2,16 @@
 
 Respuesta al prompt `docs/PROMPT_SESION_ALFA.md`, en el formato que pide.
 
-## 1. Preguntas imprescindibles
+## Decisiones tomadas (9 dic 2026, con tu aprobación)
+
+1. **Streamers:** empezamos con streamers medianos que juegan GTA VI (djmariio, elmariana, imantado, paache_, roier, folagorlives) porque hay menos competencia de cliperos. Los grandes (illojuan, rubius, auronplay, juansguarnizo, thegrefg, vegetta777) quedan en `config/streamers.json` pero desactivados. Fuente: el ranking de TwitchMetrics de canales en español, que muestra a esos 12 con Grand Theft Auto VI como juego (consultado el 9 dic). Ninguno tiene permiso público confirmado todavía (`permission: unknown`), así que cada clip pasa por tu aprobación en Telegram.
+2. **Campañas pagadas:** las de Content Rewards y Whop que se encuentran son de streamers anglosajones (Kai Cenat, Lacy, Dasgasd3m, Dylan Page, Boeshi…) y no hay ninguna en español. No encajan con un canal hispano, así que quedan para la Fase 5. Ojo: según esas guías, Rockstar retira cinemáticas sueltas, el final, montajes de historia, filtraciones y exploits; el valor del clip tiene que estar en la reacción del streamer.
+3. **Red principal:** TikTok, con YouTube Shorts como espejo. Se revisa con el CSV de la Fase 0.
+4. **Twitch API:** no hace falta para arrancar. La ingesta usa yt-dlp sobre la página de clips de cada streamer. Si un día creas credenciales en dev.twitch.tv, basta con poner `TWITCH_CLIENT_ID` y `TWITCH_CLIENT_SECRET` en el `.env` y se filtra por el juego GTA VI con datos exactos de vistas.
+5. **Token de YouTube:** `token_extra.json` ya tiene el scope de Analytics; no hay que regenerarlo.
+6. **Capturas de TikTok y YouTube Studio:** opcionales. Si no llegan, la Fase 0 se queda con los datos de YouTube Analytics.
+
+## 1. Preguntas imprescindibles (respondidas arriba)
 
 1. **Streamers:** ¿tienes ya alguno en mente que permita clips o con el que tengas contacto? Si no, los saco del benchmark de la Fase 1.
 2. **Red principal:** ¿TikTok o YouTube Shorts? Mi recomendación por defecto es **TikTok como principal y YouTube como espejo**, porque el feed de Shorts de @GTAVIHubExtra cayó de 7.788 a 80 vistas tras las guías dobladas. Lo confirmo con los datos de la Fase 0.
@@ -49,7 +58,7 @@ Para cada canal: streamers que clipea, frecuencia, duración, layout, estilo de 
 | `thumbnail_generator.py` (portadas IA), `viral_thumbnail_style.py` | Desactivar | Portadas IA fuera; miniatura de un fotograma real |
 | `traffic_sentinel.py`, `viral_discovery.py`, `ai_selector.py` (nicho guías), `channels.py` (scraping de YouTubers) | Desactivar | Buscaban guías de YouTubers, no directos |
 | `x_scout.py`, `learning_engine.py` (playbook) | Congelar | Revisar cuando haya datos reales |
-| `twitch_ingest.py` | Crear | Clips top por `game_id` y streamer, últimas 24–48 h |
+| `twitch_ingest.py` | Creado | Clips top por `game_id` y streamer, últimas 24–48 h |
 | `moment_detector.py` | Crear | Picos de audio y risas + transcripción con palabras gatillo + vistas del clip; 5–10 candidatos por directo |
 | `facecam_layout.py` | Crear | Detectar la caja de la facecam y montar el 9:16 |
 | `clipper_policy.py` | Creado hoy | Solo fuentes de streamers y crédito obligatorio |
