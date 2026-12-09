@@ -1221,6 +1221,8 @@ def process_single_video(
             full_info["uploaded_youtube_url"] = yt_val
             # social_publisher devuelve URL completa; extraer solo el ID para el print
             uploaded_yt_id = yt_val.split("youtu.be/")[-1] if "youtu.be/" in str(yt_val) else yt_val
+    elif auto_upload and allowed_platforms is not None and "youtube" not in allowed_platforms:
+        print("[Anti-Republicación] YouTube excluido para este clip (ya publicado allí). Omitiendo subida directa.")
     elif auto_upload:
         report_stage(f"🚀 [5/5] Subiendo a YouTube Shorts ({effective_privacy.upper()}) vía API v3...")
         uploaded_yt_id = upload_to_youtube(
