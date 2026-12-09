@@ -563,6 +563,13 @@ def scan_viral_radar(
         ),
         reverse=True
     )
+    # Las queries de 'ganadores' buscan los mismos temas ya publicados: recortar plataformas
+    # donde ya salió ese clip/recompensa (o descartarlo) antes de cortar el top.
+    try:
+        from .channels import exclude_already_published
+        ranked = exclude_already_published(ranked)
+    except Exception as e:
+        print(f"[ViralDiscovery] Aviso en escudo anti-republicación: {e}")
     top_candidates = ranked[:max_candidates]
 
     # Guardar / actualizar registro de canales virales descubiertos

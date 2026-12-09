@@ -5,6 +5,10 @@ from src.ai_selector import select_best_candidate_ai
 
 class TestAiSelector(unittest.TestCase):
     def setUp(self):
+        # Aislar del historial real publicado (data/performance_records.json) para el escudo anti-republicación
+        _perf_patch = patch("src.channels.PERFORMANCE_RECORDS_FILE", Path("/nonexistent/performance_records.json"))
+        _perf_patch.start()
+        self.addCleanup(_perf_patch.stop)
         self.mock_candidates = [
             {
                 "id": "vid_physics_viral",
