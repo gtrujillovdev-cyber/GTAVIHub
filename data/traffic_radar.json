@@ -1,101 +1,238 @@
 {
-  "updated_at": "2026-11-21T13:25:42.657457+00:00",
-  "elapsed_seconds": 1.66,
+  "updated_at": "2026-12-09T18:35:39.001663+00:00",
+  "elapsed_seconds": 4.07,
   "days_to_launch": 0,
   "launch_date_str": "19 de Noviembre de 2026",
   "top_search_intents": [
-    "gta 6 fisicas rage 9 agua y colisiones",
-    "gta 6 gameplay filtrado mecanicas de tiroteo",
-    "gta 6 mapa vice city comparativa leonida",
-    "gta 6 novedades confirmadas rockstar games",
-    "gta 6 detalles ocultos lucia y jason"
+    "gta 6 easter egg vice city",
+    "gta 6 free roam",
+    "gta 6 money method",
+    "gta 6 secret garage",
+    "como conseguir gta 6 mas barato"
   ],
   "youtube_suggestions": [
     {
-      "term": "gta 6 fisicas rage 9 agua y colisiones",
-      "demand_score": 95,
-      "category": "fisicas_y_graficos"
+      "term": "gta 6 easter egg vice city",
+      "demand_score": 18,
+      "category": "mundo_y_secretos"
     },
     {
-      "term": "gta 6 gameplay filtrado mecanicas de tiroteo",
-      "demand_score": 90,
+      "term": "gta 6 free roam",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 money method",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 secret garage",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "como conseguir gta 6 mas barato",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 secretos",
+      "demand_score": 10,
+      "category": "mundo_y_secretos"
+    },
+    {
+      "term": "gta 6 trucos",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 auron",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 capitulo 3",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 dinero infinito",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 en pc",
+      "demand_score": 10,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 gameplay",
+      "demand_score": 10,
       "category": "gameplay_misiones"
     },
     {
-      "term": "gta 6 mapa vice city comparativa leonida",
-      "demand_score": 88,
+      "term": "gta 6 free bird",
+      "demand_score": 9,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 location",
+      "demand_score": 9,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 best money making method",
+      "demand_score": 9,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 lugares secretos",
+      "demand_score": 9,
       "category": "mundo_y_secretos"
     },
     {
-      "term": "gta 6 novedades confirmadas rockstar games",
-      "demand_score": 84,
-      "category": "estreno_19_noviembre"
+      "term": "gta 6 tendra trucos",
+      "demand_score": 9,
+      "category": "general_gta6"
     },
     {
-      "term": "gta 6 detalles ocultos lucia y jason",
-      "demand_score": 80,
+      "term": "gta 6 easter egg alien",
+      "demand_score": 9,
       "category": "mundo_y_secretos"
     },
     {
-      "term": "gta 6 comparativa grafica ps5 pro vs ps5",
-      "demand_score": 78,
-      "category": "fisicas_y_graficos"
+      "term": "gta 6 alien easter egg",
+      "demand_score": 9,
+      "category": "mundo_y_secretos"
+    },
+    {
+      "term": "gta 6 capitulo 1",
+      "demand_score": 9,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 danirep",
+      "demand_score": 9,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 endings",
+      "demand_score": 9,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 final bueno",
+      "demand_score": 9,
+      "category": "general_gta6"
+    },
+    {
+      "term": "gta 6 gameplay español",
+      "demand_score": 9,
+      "category": "gameplay_misiones"
+    },
+    {
+      "term": "gta 6 mapa",
+      "demand_score": 9,
+      "category": "mundo_y_secretos"
     }
   ],
   "breaking_news": [
     {
-      "title": "GTA 6 exprime la tecnología de iluminación global y densidad climática",
-      "source": "3DJuegos",
-      "pub_date": "",
-      "link": ""
+      "title": "Guía de GTA 6: todas nuestras guías y walkthroughs de Grand Theft Auto VI",
+      "source": "Eurogamer.es",
+      "pub_date": "Wed, 09 Dec 2026 15:40:40 GMT",
+      "link": "https://news.google.com/rss/articles/CBMifkFVX3lxTE56YkMxTmZkcWxUSnhFelFRWUl6Q0pGTC1UYjE2Rm1fODFrRnpJU1ZHY1loaElfcHN4aFNNV0JSZjRXeTI0Nm0wcDVVN1dwRi1JcWdOeVlWX214T2F4RkdxWi1rUlFLN3NibU1aWUYtY3JkanJJQjhBNU5QTTVJQQ?oc=5"
     },
     {
-      "title": "Los fans analizan al detalle las físicas de colisión y agua en GTA 6",
+      "title": "GTA 6 baja de precio y puede que esta sea la oportunidad que estabas esperando",
+      "source": "IGN España",
+      "pub_date": "Wed, 09 Dec 2026 11:48:22 GMT",
+      "link": "https://news.google.com/rss/articles/CBMisgFBVV95cUxQLTA4MjBCaW9QOGprRl9FODhVMXlOS0pjRHZCTnRGV3h6Y0J4SV95elMyVHlwNXNMSTJhazlZbVZZUlJtT2VaV0RWdm5tWml1akM4b21XWDlJaENpb05TWnMyRFpuVVQ5WGdGaUl3a0UyTjIwLXdpMnRoaDdHQTExWG5OY3BvX05BU2p5eDJkLVI5cWV3cE1XaWJqNXc3V1VyMGxXV0RXU1p3dEF6OHpRVUJR?oc=5"
+    },
+    {
+      "title": "La ilusión por GTA 6 en PC se dispara tras un misterioso movimiento de Rockstar en Steam",
       "source": "Vandal",
-      "pub_date": "",
-      "link": ""
+      "pub_date": "Wed, 09 Dec 2026 16:42:00 GMT",
+      "link": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxOQVJFZWc0a1VfVFFXTnphNXlOM3N6S29mWWk5STViWjF0NXpzdFdPbmg3YmRZbFV5VlZUZHdrN1Rvek9Wa21GNFVlUWZqYXczendwZkV0OXNuZzE3clFhcTYwRU5RU3lUcHhWbmhkaENSRGZVbXMwbVRUelhXOTRjRVkzSEdfdk9uVWloUjREV3VqMVJhdGFIUC1lb1FRRjJQZjNEZ2tSZEUzbGZNRnlzWHcyUmRFdG1wWl9ESHptRTlNTGRtV1VLcllhVDlmbWxVdER5Qzd0NmlWRjRf0gHiAUFVX3lxTE1xamF0SjRqWHc0LUwyOXloUjFrUFZ3cmpMcUVBWExkTjgyTnhOeUVyemVwTkFmVmU1ZndtbHpWMVY0Q2plcWJJWEZ1amd6NFQ5RlJXWGo0dks2dC1rQUNMR0d0aWRWd29Ed1U1WDIzXzlvVTJRYXA3NjJidzNtT1F0QjNnc084Y2E3aWx2bnU2NGJZR3ZIUEVvdkI4Vm5Wb3pNXzFvUkdLNGxZQmxfVEFJeVB1Yzd1WGpER2pWaVJLYnJPUDlUV3FkTTc0Yk9rektQOTJFWWFHYlYxVUhrMm1zNHc?oc=5"
     },
     {
-      "title": "Filtraciones y secretos del mapa de Leonida ante el lanzamiento de GTA 6",
-      "source": "Eurogamer",
-      "pub_date": "",
-      "link": ""
+      "title": "Los récords de GTA 6 que dejan en evidencia a Marvel o Taylor Swift",
+      "source": "Blogthinkbig.com",
+      "pub_date": "Wed, 09 Dec 2026 18:30:19 GMT",
+      "link": "https://news.google.com/rss/articles/CBMilwFBVV95cUxNeGRoU2xpc3Zaa2tiMEVDTVJfX0l1aVhHdld2VWpIMFpHYVZYU1JqWVEzd0M4ZHctSUlZTjlDSllmRGF3WkFmSXhHcHlOallxczlzc2JZTkZQQ2NWWXNzTmdJR0RIUlZvNHhjVkdXcTEwU05PR0NRZEd1RlQ3cWxaWDNVV0tBaURiOEZQZHgzUTJnSS1yRFFv?oc=5"
     },
     {
-      "title": "Comparativa de expectativas gráficas y rendimiento en PS5 Pro para GTA 6",
-      "source": "MeriStation",
-      "pub_date": "",
-      "link": ""
+      "title": "Cómo realizar robos relámpago en joyerías y casas de empeño en GTA 6: guía para robar todo el dinero y los obj",
+      "source": "Diario AS",
+      "pub_date": "Wed, 09 Dec 2026 13:24:42 GMT",
+      "link": "https://news.google.com/rss/articles/CBMiggJBVV95cUxQU0JGTlVQNl85b0ZjY1c0TGFXOWZoa2gxZzBDc0hOZTczMjhlc0NndllWR1JhZy1Ic1ZoMkdNajE0cGxUU3ZJODd1SUZ1RlVVaF9xQ0prNnhsUVZpbWU3MFY1aFJiWVAwOWtzaUU4YVduMVM0VHZKZU5xWEpXMDYzcHZzc3FmWnhKX2V5ZXBYOXNCVERRSjVuMUJPRmZtQ0Rub3EtcmRGNE1iRmFveHIxbnVuWllCOUl2ZUczenh4TkU2QUlTUXRGSXd5Wkoya24tME05SWdqUWNLLUFPZmxHczE3bVFtQmdHRGlTZ3N4VE5OM2QydzU3VXJYalZpUnFnTFHSAZYCQVVfeXFMTWF3dFZRbGZTZUM5RFlHR1I5TGszTHFPZkNVc0F1d2R5bDZSWFVKR3pjNlBjc2VCUjNndEVoQUxERTRiZnJUdXV4c0R2UWcxSk84akpEQzZ5c3ZBWENjNUh6a2tSR2M1RkpWU0owdEdjQk4xS3d4cVNSQVhRUktOUFE2RlJ5ekVTNThqTE5lQ2EyeGx1UGV3ZGVmd3dYZ3NDRGpCck9UU09Ud0VlbldZSDBtZDZ4V3AxYXNKOW1YT29zdl91cDBuUzU5LUpCZHJTWGtxSWVOUnhIbDN6SGVzRGwyeGQxa0w5emFiQWFmdUNwdU1NcFR6V0VTeXd1TGw4T2V1V1Fyd3l2NUtGU3JRcjEzS01lc3c?oc=5"
+    },
+    {
+      "title": "El capítulo 2 de GTA 6 iba a empezar de forma muy distinta, según desvela Rockstar: \"Nada nos convencía\"",
+      "source": "Hobbyconsolas",
+      "pub_date": "Wed, 09 Dec 2026 17:14:56 GMT",
+      "link": "https://news.google.com/rss/articles/CBMi3wFBVV95cUxPbWVITEJmV2g4elBZR210WGYyODFxMzFvUHZwcmxvVTVyMFBjOURvbHJMRlJYQzJhbkJiWm9BdzBfRVdDTW5oUnJjRWlib0dxaW91VFZxQXY4T3VYZWlMa0xnRjhyX2xWM0FCZlZVSnQzaXNpMi0xQTZ0d3J5RDI4ZW5MZHVTRV9pVW1nVUM0d3ZPeXZ0b0VhVWJTWVA0cEhOWWhwTVlyMDVCc3F4THhHald4MHZXeTBCUEY2cmFVRkIyQ1A3WGdXZ3RUTTFZeGxmZFU2TTNyaGl1S0FFaktB?oc=5"
+    },
+    {
+      "title": "Nueva actualización de GTA 6: qué corrige el parche del 8 de diciembre y cómo descargarlo en PS5 y Xbox",
+      "source": "El Confidencial",
+      "pub_date": "Wed, 09 Dec 2026 09:08:00 GMT",
+      "link": "https://news.google.com/rss/articles/CBMizAFBVV95cUxOQXhWamdxemV2amtSdjlLQ2ZwN28xTGlXYkRoNmdHV1RDR1YzZ1hPZWFGVWVldFpZR2preVdaQkpDQjBVX2hkMHllaUR0VFFMcXhJOGUyYV9tS0VLb0lhMlhmZTUyc05BRHphQ01pdUxzYnpXMThDcDhRWWFUMDdtOUliRHJ1UkYwUmRHVG1sbVV0UXpjQ0NGNXptQzRURFZpWGx4amNTcUpNeG5GZ04xcjJNbllnLVRtODBXUVNfNHpBMFFLYUxseDFKQnI?oc=5"
+    },
+    {
+      "title": "Haz un reconocimiento del Banco en GTA 6 - Walkthrough de Sinfrontera National Bank y Especialista en Seguridad en el Capítulo 3",
+      "source": "Eurogamer.es",
+      "pub_date": "Wed, 09 Dec 2026 14:50:10 GMT",
+      "link": "https://news.google.com/rss/articles/CBMi2wFBVV95cUxQbkxScUxNZ1lqOEd2RjJvZXM0bXlKT3V3bjlZejVVU3BFaXpQTmlRUDFaNEg2UjN4am14dmtVTlo1OExyZnBCOTRZSVRvZ1hzNGdsUUZrQk5JVnhrVmY3YWdjeTFiVDhEQmw1c1Nlc2pNejVqZWQ5QVcxeGx1cllUM0xaczN1cGtNLWJWXzhTU1pJeGlDMXlHOTMzUmlGdC1GUDR1T2RJYlhmYjdCa21Wb1VTaVA1X2czNE9IcU9Ga1VYb2VmZ1J1MnBxMWR3cVVsZnRheWlKdF9MZDg?oc=5"
+    },
+    {
+      "title": "GTA 6 en PC: todo lo que sabemos hasta ahora",
+      "source": "IGN España",
+      "pub_date": "Wed, 09 Dec 2026 11:48:36 GMT",
+      "link": "https://news.google.com/rss/articles/CBMikwFBVV95cUxQLXJxYnFIMXlGeXR2aklwWjJLOFFxcTZVcnFJYm5IVElBdkp4UEZ5R3Q0Q0NaNWNwcFh2cGNoaEFQMlR1VTNMTGtDT0JaSmFiYktkYk1TbDc4MnI4d0VYZHE2dlR1ekY4akdhVVJHdkFYMlFveG1YVWluRjY1TlhBZnZxaHdadEFUSU0xTUtQM2UzaEU?oc=5"
+    },
+    {
+      "title": "GTA 6: Todas las curiosidades de WAiNK - Localización",
+      "source": "Vandal",
+      "pub_date": "Wed, 09 Dec 2026 09:25:45 GMT",
+      "link": "https://news.google.com/rss/articles/CBMirAFBVV95cUxOMW50M0taY3RpQ2hHTUp4Q3RzSFRjS0s4MktUZFg2N2hyb3hzWm9hQm42eVFTajZrangzRzhQRTV2aDlvUlpPam4yV0VnSEFCTUl2M08tejQyekR5cWU1WG1HUW5UVjB2WDdBX0hYX1l5TTl6ZHdiWVNwaE1jam9QeXpwY3JhcS1oTXRrQ043VGllb3FnNlo4Wml6NjNLSWM2OU5OQU5Yc1pqekhF0gGyAUFVX3lxTFBuLXhxMVFOUWJsRDhNOFRsMUFidDJxLVpUdDlEZGV0SVI3Vl96RHVodjEwNzJFSzBSYmR2d05ac0QyNGRldEdDVkYyMlN0Nk9fTXNvbmN1amlZSnhGYmotb1V6bGFpa1ZKZFgwVFRVN2VNMTNQbFZzUEhoZWtCSnRmbEtEZVpIdllFRl9ILUg5Zm5DZUlIclpOQ2JQeE56QzUtU1RNT3A3MlFsMEdHLUNHS3c?oc=5"
     }
   ],
   "trending_keywords": [
-    "comparativa",
-    "leonida",
-    "fisicas",
-    "rage",
-    "agua",
-    "colisiones",
+    "easter",
+    "rockstar",
+    "capítulo",
+    "dinero",
+    "free",
+    "money",
+    "method",
+    "secretos",
+    "trucos",
+    "capitulo",
     "gameplay",
-    "filtrado",
-    "mecanicas",
-    "tiroteo",
-    "mapa",
     "vice",
     "city",
-    "novedades",
-    "confirmadas",
-    "rockstar",
-    "games",
-    "detalles",
-    "ocultos",
-    "lucia"
+    "alien",
+    "nuestras",
+    "guías",
+    "walkthroughs",
+    "grand",
+    "theft",
+    "precio"
   ],
   "dynamic_search_queries": [
-    "ytsearch10:gta 6 fisicas rage 9 agua y colisiones #shorts",
-    "ytsearch10:gta 6 gameplay filtrado mecanicas de tiroteo #shorts",
-    "ytsearch10:gta 6 mapa vice city comparativa leonida #shorts",
-    "ytsearch10:gta 6 novedades confirmadas rockstar games #shorts",
-    "ytsearch10:gta 6 detalles ocultos lucia y jason #shorts",
-    "ytsearch10:gta 6 comparativa grafica ps5 pro vs ps5 #shorts"
+    "ytsearch10:gta 6 easter egg vice city #shorts",
+    "ytsearch10:gta 6 free roam #shorts",
+    "ytsearch10:gta 6 money method #shorts",
+    "ytsearch10:gta 6 secret garage #shorts",
+    "ytsearch10:como conseguir gta 6 mas barato #shorts",
+    "ytsearch10:gta 6 secretos #shorts",
+    "ytsearch10:gta 6 trucos #shorts",
+    "ytsearch10:gta 6 auron #shorts",
+    "ytsearch10:gta 6 capitulo 3 #shorts",
+    "ytsearch10:gta 6 dinero infinito #shorts",
+    "ytsearch10:gta 6 en pc #shorts",
+    "ytsearch10:gta 6 gameplay #shorts"
   ]
 }
