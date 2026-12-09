@@ -9,7 +9,8 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 from .config import (
     BASE_DIR, TEMP_DIR, FFMPEG_VIDEO_CODEC, FFMPEG_BITRATE, FFMPEG_THREADS, SUBTITLE_OFFSET,
-    is_quant_busy, ENABLE_4K_SHORTS, CANVAS_WIDTH, CANVAS_HEIGHT, FFMPEG_MAXRATE, FFMPEG_BUFSIZE
+    is_quant_busy, ENABLE_4K_SHORTS, CANVAS_WIDTH, CANVAS_HEIGHT, FFMPEG_MAXRATE, FFMPEG_BUFSIZE,
+    CLIPPER_MODE,
 )
 from .emoji_renderer import (
     split_text_and_emojis,
@@ -1529,7 +1530,8 @@ def render_final_video(
     # Banda Sonora Ambiental: Solo activa si está explícitamente configurada en .env (para no ensuciar el sonido in-game)
     ambient_idx = None
     ambient_dir = BASE_DIR / "assets" / "audio" / "ambient_beats"
-    enable_ambient = os.getenv("ENABLE_AMBIENT_BEATS", "false").lower() in ("true", "1")
+    # En modo Clipero el audio del streamer va limpio, sin música añadida.
+    enable_ambient = (not CLIPPER_MODE) and os.getenv("ENABLE_AMBIENT_BEATS", "false").lower() in ("true", "1")
     if enable_ambient and ambient_dir.exists():
         ambient_tracks = [p for p in ambient_dir.glob("*.mp3") if p.is_file()] + [p for p in ambient_dir.glob("*.wav") if p.is_file()]
         if ambient_tracks:

@@ -287,6 +287,12 @@ def process_single_video(
         if not allowed:
             print(f"[✗ Clipper] '{original_title}' ({creator_name or 'sin creador'}) no es un directo de streamer ({reason}). Abortando.")
             return None
+        from .config import CLIPPER_PLATFORMS
+        allowed_platforms = [p for p in (allowed_platforms or CLIPPER_PLATFORMS) if p in CLIPPER_PLATFORMS]
+        block_instagram = block_instagram or "instagram" not in allowed_platforms
+        if not allowed_platforms:
+            print("[✗ Clipper] Ninguna red permitida para este clip. Abortando.")
+            return None
 
     # 0. PROTOCOLO INNEGOCIABLE DE VALIDACIÓN EXCLUSIVA GTA 6 (Fail-Safe Defense-in-Depth)
     from .channels import is_strictly_gta6, is_official_or_reupload
@@ -401,6 +407,20 @@ def process_single_video(
     lang_to_use = detected_lang if detected_lang in ["es", "en"] else source_lang
     stems_audio_path = None
 
+    # Modo Clipero: clip 16:9 de directo -> cámara del streamer arriba y juego abajo (9:16).
+    stream_layout = None
+    if CLIPPER_MODE and force_short is not False and video_path and video_path.exists():
+        try:
+            from .facecam_layout import detect_stream_layout, build_stacked_vertical
+            _w0, _h0 = get_video_dimensions(video_path)
+            if _w0 > _h0:
+                stream_layout = detect_stream_layout(video_path)
+                stacked = TEMP_DIR / f"{video_id}_stacked.mp4"
+                if build_stacked_vertical(video_path, stacked, creator_name, stream_layout):
+                    video_path = stacked
+        except Exception as e:
+            print(f"[Facecam] Aviso no bloqueante: {e}")
+
     # Detectar dimensiones, formato y pacing visual real antes de gastar tokens en audio/IA
     width, height = get_video_dimensions(video_path)
     is_vertical = (height > width)
@@ -417,7 +437,8 @@ def process_single_video(
     except Exception:
         clip_dur_sec = 0.0
 
-    if not is_manual_ingest and not is_split_comparison and not allow_official_commentary and clip_dur_sec >= 15.0:
+    # En modo Clipero un clip de directo es un plano continuo: el filtro de cortes de escena lo descartaría siempre.
+    if not CLIPPER_MODE and not is_manual_ingest and not is_split_comparison and not allow_official_commentary and clip_dur_sec >= 15.0:
         try:
             sc_res = subprocess.run(
                 [
@@ -464,7 +485,7 @@ def process_single_video(
     print(f"    Formato Final: {'Vertical 9:16 (Shorts/TikTok/Reels)' if is_short else 'Horizontal 16:9'}")
 
     # Guardián de Frame 0 (antes de doblar/transcribir para mantener sincronía exacta de audio/vídeo)
-    if is_short and not multi_beat_active:
+    if is_short and not multi_beat_active and not CLIPPER_MODE:
         try:
             from .video_editor import ensure_non_map_first_frame
             video_path = ensure_non_map_first_frame(video_path, TEMP_DIR)

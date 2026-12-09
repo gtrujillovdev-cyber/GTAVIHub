@@ -84,6 +84,8 @@ DEFAULT_TTS_VOICE = os.getenv("DEFAULT_TTS_VOICE", "es-ES-AlvaroNeural")
 # Pivote "Alfa Clipero" (docs/PROMPT_SESION_ALFA.md): solo clips de streamers con audio original.
 # Desactiva doblaje TTS, compilador de guías y portadas IA, y bloquea fuentes que no sean streamers.
 CLIPPER_MODE = os.getenv("CLIPPER_MODE", "true").lower() in ("1", "true", "yes")
+# Redes del modo Clipero (decisión 9 dic 2026: solo TikTok; sin opinión propia, YouTube e Instagram penalizan los clips).
+CLIPPER_PLATFORMS = [p.strip() for p in os.getenv("CLIPPER_PLATFORMS", "tiktok").split(",") if p.strip()]
 AUTO_DUB_ENGLISH = os.getenv("AUTO_DUB_ENGLISH", "false" if CLIPPER_MODE else "true").lower() in ("1", "true", "yes")
 SHORT_MIN_DURATION = int(os.getenv("SHORT_MIN_DURATION", "10"))
 GAMEPLAY_MIN_DURATION = int(os.getenv("GAMEPLAY_MIN_DURATION", "12"))

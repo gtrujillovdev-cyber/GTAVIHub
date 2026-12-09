@@ -175,4 +175,6 @@ Este formato queda **blindado como directriz obligatoria** para toda la red (`Yo
 2. **Audio original del streamer** siempre; nada de TTS, comentario editorial generado ni portadas IA. Crédito `@streamer` en el vídeo y en la descripción.
 3. **Sin auto-publicación:** `COPILOT_AUTO_APPROVE_SECONDS=0`; cada clip necesita el toque en Telegram.
 4. **Cero cifras sin fuente:** las simulaciones viven en `data/deprecated/`; las métricas reales salen de `scripts/export_youtube_metrics.py` y de TikTok Studio.
-5. Plan completo y decisiones: `docs/PLAN_CLIPERO.md`.
+5. **Solo TikTok** (`CLIPPER_PLATFORMS=tiktok`, decisión del 9 dic 2026): sin opinión propia, YouTube Shorts (cambio del 1 oct 2026) e Instagram penalizan los clips ajenos. Instagram sigue apagado.
+6. **Layout de clip:** cámara del streamer arriba y juego abajo (`src/facecam_layout.py`, detección con Gemini Vision); se recorta la franja de subtítulos quemados del streamer para no duplicarlos.
+7. Plan completo y decisiones: `docs/PLAN_CLIPERO.md`.

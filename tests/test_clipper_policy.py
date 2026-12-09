@@ -51,3 +51,11 @@ class TestPipelineClipperGate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestClipperPlatforms(unittest.TestCase):
+    def test_default_platforms_is_tiktok_only(self):
+        from src.config import CLIPPER_PLATFORMS
+        import os
+        if not os.getenv("CLIPPER_PLATFORMS"):
+            self.assertEqual(CLIPPER_PLATFORMS, ["tiktok"])
