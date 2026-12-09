@@ -48,7 +48,10 @@ GEMINI_FALLBACK_MODELS = [m.strip() for m in _raw_fallbacks.split(",") if m.stri
 MAX_VIDEOS_PER_RUN = int(os.getenv("MAX_VIDEOS_PER_RUN", "1"))
 MAX_DAILY_UPLOADS = int(os.getenv("MAX_DAILY_UPLOADS", "2"))
 DEFAULT_TTS_VOICE = os.getenv("DEFAULT_TTS_VOICE", "es-ES-AlvaroNeural")
-AUTO_DUB_ENGLISH = os.getenv("AUTO_DUB_ENGLISH", "true").lower() in ("1", "true", "yes")
+# Pivote "Alfa Clipero" (docs/PROMPT_SESION_ALFA.md): solo clips de streamers con audio original.
+# Desactiva doblaje TTS, compilador de guías y portadas IA, y bloquea fuentes que no sean streamers.
+CLIPPER_MODE = os.getenv("CLIPPER_MODE", "true").lower() in ("1", "true", "yes")
+AUTO_DUB_ENGLISH = os.getenv("AUTO_DUB_ENGLISH", "false" if CLIPPER_MODE else "true").lower() in ("1", "true", "yes")
 SHORT_MIN_DURATION = int(os.getenv("SHORT_MIN_DURATION", "10"))
 GAMEPLAY_MIN_DURATION = int(os.getenv("GAMEPLAY_MIN_DURATION", "12"))
 SHORT_MAX_DURATION = int(os.getenv("SHORT_MAX_DURATION", "58"))
@@ -59,13 +62,13 @@ LAUNCH_AUTOPILOT = os.getenv("LAUNCH_AUTOPILOT", "false").lower() in ("1", "true
 LAUNCH_AUTOPILOT_MIN_SCORE = int(os.getenv("LAUNCH_AUTOPILOT_MIN_SCORE", "65"))
 
 # Ventana de veto en Co-Pilot: si > 0, auto-publica tras N segundos si el operador no veta en Telegram
-COPILOT_AUTO_APPROVE_SECONDS = int(os.getenv("COPILOT_AUTO_APPROVE_SECONDS", "60"))
+COPILOT_AUTO_APPROVE_SECONDS = int(os.getenv("COPILOT_AUTO_APPROVE_SECONDS", "0" if CLIPPER_MODE else "60"))
 
 # FFmpeg Hardware Acceleration (VideoToolbox para Apple Silicon e Intel)
 FFMPEG_VIDEO_CODEC = "h264_videotoolbox"
 
 # Master 4K Ultra HD para Shorts (2160x3840) con perfil VP9/AV1 en YouTube
-ENABLE_4K_SHORTS = os.getenv("ENABLE_4K_SHORTS", "true").lower() in ("1", "true", "yes")
+ENABLE_4K_SHORTS = os.getenv("ENABLE_4K_SHORTS", "false" if CLIPPER_MODE else "true").lower() in ("1", "true", "yes")
 CANVAS_WIDTH = 2160 if ENABLE_4K_SHORTS else 1080
 CANVAS_HEIGHT = 3840 if ENABLE_4K_SHORTS else 1920
 FFMPEG_BITRATE_4K = os.getenv("FFMPEG_BITRATE_4K", "22000k")

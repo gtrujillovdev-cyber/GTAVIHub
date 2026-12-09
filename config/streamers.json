@@ -1,0 +1,4 @@
+{
+  "_doc": "Lista de streamers que se pueden clipear en modo Clipero (docs/PROMPT_SESION_ALFA.md). Rellenar en Fase 1 solo con streamers que permiten o pagan clips. permission: explicit | paid_campaign | unknown.",
+  "streamers": []
+}

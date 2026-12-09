@@ -258,11 +258,18 @@ def scan_realtime_traffic(save: bool = True) -> Dict[str, Any]:
     suggests = fetch_youtube_search_suggest(max_queries=25)
     news = fetch_google_news_trends(limit=10)
 
-    # Si la red/API no devolvió datos (por timeout, sandbox o bloqueo HTTP), aplicar datos curados de alta demanda
-    if not suggests:
-        suggests = list(DEFAULT_CURATED_SUGGESTIONS)
-    if not news:
-        news = list(DEFAULT_CURATED_NEWS)
+    # DEPRECATED (Fase 0 Alfa Clipero): los datos curados son inventados (demand_score escritos a mano).
+    # Ya no se usan por defecto; si la red falla el radar queda vacío y marcado como tal.
+    data_source = "live"
+    if not suggests or not news:
+        if os.getenv("TRAFFIC_SENTINEL_CURATED_FALLBACK", "false").lower() in ("1", "true", "yes"):
+            data_source = "curated_fallback_SIMULATED"
+            suggests = suggests or list(DEFAULT_CURATED_SUGGESTIONS)
+            news = news or list(DEFAULT_CURATED_NEWS)
+        elif not suggests and not news:
+            data_source = "empty_network_error"
+        else:
+            data_source = "live_partial"
 
     keywords = extract_trending_keywords(suggests, news)
     dynamic_queries = generate_dynamic_search_queries(suggests)
@@ -280,7 +287,8 @@ def scan_realtime_traffic(save: bool = True) -> Dict[str, Any]:
         "youtube_suggestions": suggests,
         "breaking_news": news,
         "trending_keywords": keywords,
-        "dynamic_search_queries": dynamic_queries
+        "dynamic_search_queries": dynamic_queries,
+        "data_source": data_source,
     }
 
     if save:
