@@ -65,3 +65,12 @@ scripts/_inspect_ig.py
 data/youtube_cookies.txt
 *cookies*.txt
 .env.tiktok_prod
+
+# Datos de runtime (generados por el pipeline, nunca commitear)
+data/traffic_radar.json
+data/viral_playbook.json
+data/.yt_cookie_alert_ts
+data/real_metrics/
+data/rejected_cache.json
+data/telegram_media_log.json
+data/tiktok_cooldown.json

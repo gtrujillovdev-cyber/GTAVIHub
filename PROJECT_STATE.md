@@ -1,0 +1,24 @@
+# PROJECT_STATE — GTA6Channel / GTAVIHub (pipeline de clips)
+Última actualización: 2026-12-10 (Muse, armonización)
+
+## Producción (contenido)
+- Repo: gtrujillovdev-cyber/GTAVIHub, rama main
+- Pipeline: clipper de streamers GTA VI (Twitch) para TikTok y YouTube Shorts
+- Métricas reales (dic 2026): YouTube @GTAVIHubExtra ~8.600 vistas, 1 suscriptor;
+  TikTok Extra techo ~224 vistas; Instagram suspendido; X manual.
+- Regla: solo clips de streamers, nada de resubir guías editadas de otros
+  creadores. Solo datos reales, nada de simulaciones.
+
+## En curso
+- (cada agente lo actualiza al empezar y al terminar su sesión)
+
+## Pendientes
+- Cadencia de publicación estable y medir retención/vistas 2-4 semanas
+- Monetización solo cuando las métricas lo permitan
+
+## No tocar / nunca commitear
+- data/ de runtime, cookies de YouTube, .env, tokens, secretos.
+
+## Reglas anti-pisado
+- Un agente = una rama. Nunca directo a main. Leer este archivo antes
+  de empezar y actualizarlo al terminar.
