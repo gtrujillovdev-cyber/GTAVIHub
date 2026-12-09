@@ -18,9 +18,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, Any, Optional
 
-from .config import BASE_DIR
+from .config import BASE_DIR, DATA_DIR
 
-STYLE_CACHE_FILE = BASE_DIR / "data" / "thumbnail_style.json"
+STYLE_CACHE_FILE = DATA_DIR / "thumbnail_style.json"
 STYLE_CACHE_HOURS = 24
 
 DEFAULT_STYLE: Dict[str, Any] = {

@@ -62,5 +62,6 @@ Si el usuario escribe **"auditoria"**, ejecutar secuencialmente:
 ## Recordatorios clave
 - **Jamás** usar `libx264`; siempre `h264_videotoolbox` en Mac
 - Máximo 2-3 vídeos/día por plataforma con jitter de 10-15 min
-- El modo Co-Pilot requiere aprobación táctil en Telegram antes de publicar
+- El modo Co-Pilot envía vista previa a Telegram; en producción está activa la ventana de veto de 10 min (`COPILOT_AUTO_APPROVE_ENABLED=true`), así que publica solo si no se veta (ver AGENTS.md §7)
+- Los logs pasan por `src/log_redaction.py` (tokens y claves ocultos); no imprimir secretos igualmente
 - `data/processed.json` y `data/copilot_state.json` NUNCA al repo

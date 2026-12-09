@@ -9,6 +9,10 @@ from pathlib import Path
 # Asegurar path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+# Ocultar tokens y claves en todo lo que se imprime (stdout/stderr van a logs/)
+from src.log_redaction import install_log_redaction
+install_log_redaction()
+
 try:
     import certifi
     for _cert_var in ("REQUESTS_CA_BUNDLE", "SSL_CERT_FILE", "CURL_CA_BUNDLE"):

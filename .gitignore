@@ -1,5 +1,6 @@
 # Entornos y dependencias
-.venv/
+.venv
+.venv.*/
 env/
 __pycache__/
 *.pyc

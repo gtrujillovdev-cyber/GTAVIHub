@@ -4,6 +4,15 @@ Este documento recoge de forma cronológica los hitos de ingeniería, arquitectu
 
 ---
 
+## [2026-12-09] — Examen Exhaustivo del Pipeline: Redacción de Secretos, Sandbox de Tests y Venv fuera de iCloud
+
+1. **Examen (main = producción `918d3b3`):** 233/233 tests en verde con un venv limpio; producción publica en YouTube (2/día) con TikTok/X/IG a `0`. La API oficial de TikTok sigue respondiendo `unaudited_client_can_only_post_to_private_accounts` (App Review aún no aprobada).
+2. **Redacción de secretos en logs (`src/log_redaction.py`):** `main.py` y los scripts de cron envuelven stdout/stderr y ocultan tokens de bot de Telegram, claves `AIza…`, `Bearer` y `access_token`/`refresh_token`. Motivo: un error de `requests` dejó el token del bot en `logs/telegram_bot_stdout.log`.
+3. **Sandbox de tests (`src/config.py`):** bajo `unittest`, `DATA_DIR`/`CONFIG_DIR` apuntan a una copia temporal y Telegram queda desactivado. Antes, cada ejecución reescribía `config/channels.json`, `copilot_state.json`, el playbook y la caché de rechazados, lanzaba `pkill -9` sobre ffmpeg/yt-dlp y enviaba 2 vídeos de prueba (`talk123`/`split123`) al chat del operador. Los módulos con rutas propias (`uploader`, `social_publisher`, `x_scout`, `compliance_auditor`, `viral_thumbnail_style`) pasan a usar `DATA_DIR`.
+4. **Entorno local:** iCloud había corrompido `.venv` (1.891 duplicados y librerías desalojadas → 51 errores de import). Nuevo venv en `~/.venvs/gtavihub` enlazado como `.venv`. `playwright==1.37.0` sigue fijado para Big Sur en producción; en local se usa la versión actual.
+
+---
+
 ## [2026-12-08] — Erradicación de Miniaturas de Mapa en YouTube Shorts & Portadas IA 9:16 Cinematográficas
 
 Auditoría visual sobre los últimos 6 Shorts publicados en `@gtavihubextra` (`vBY6fxcwnjA`..`RAny32YyxPw`) detectando las 3 causas raíz que mostraban mapas en la pestaña Shorts (`oar2.jpg`) y en `maxresdefault.jpg`:
