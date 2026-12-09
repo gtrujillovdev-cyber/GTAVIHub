@@ -166,3 +166,15 @@ Este formato queda **blindado como directriz obligatoria** para toda la red (`Yo
    - **X / Twitter (`MAX_DAILY_UPLOADS_X=0` en Playwright):** generación dedicada `X Long Guide` (`45–70s`, `16:9` nativo luminoso con subs `42px`) vía `scripts/build_x_long_guide.py --send-telegram`, entregando vídeo + copy limpio en Telegram para publicación manual sin riesgo de shadowban.
 4. **Tracking A/B y Limpieza Automática:**
    - Snapshots `6h/24h/48h` + etiquetas A/B en `data/performance_records.json`, scorecard semanal los domingos `20:00 CET` (`scripts/weekly_tracking_scorecard.py`) y purga diaria de multimedia en Telegram a las `03:30 CET` (`scripts/clean_telegram_media.py`).
+
+---
+
+## 11. 🎬 Pivote Alfa Clipero (2026-12-09) — prevalece sobre §9 y §10
+
+1. **Solo clips de streamers jugando GTA VI** (`CLIPPER_MODE=true` por defecto). Fuentes: Twitch/Kick o `config/streamers.json`. Prohibido resubir guías editadas por YouTubers.
+2. **Audio original del streamer** siempre; nada de TTS, comentario editorial generado ni portadas IA. Crédito `@streamer` en el vídeo y en la descripción.
+3. **Sin auto-publicación:** `COPILOT_AUTO_APPROVE_SECONDS=0`; cada clip necesita el toque en Telegram.
+4. **Cero cifras sin fuente:** las simulaciones viven en `data/deprecated/`; las métricas reales salen de `scripts/export_youtube_metrics.py` y de TikTok Studio.
+5. **Solo TikTok** (`CLIPPER_PLATFORMS=tiktok`, decisión del 9 dic 2026): sin opinión propia, YouTube Shorts (cambio del 1 oct 2026) e Instagram penalizan los clips ajenos. Instagram sigue apagado.
+6. **Layout de clip:** cámara del streamer arriba y juego abajo (`src/facecam_layout.py`, detección con Gemini Vision); se recorta la franja de subtítulos quemados del streamer para no duplicarlos.
+7. Plan completo y decisiones: `docs/PLAN_CLIPERO.md`.

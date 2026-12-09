@@ -13,7 +13,6 @@ token_extra.json
 .browser_profiles/
 data/browser_profile/
 *.session
-
 # Directorios de trabajo y renderizado pesado
 temp/
 output/
@@ -25,7 +24,6 @@ output/
 *.wav
 *.srt
 *.ass
-
 # Scripts temporales y depuración en la raíz
 /test_*.py
 frame_*
@@ -35,11 +33,9 @@ debug_*
 *.log
 logs/
 cron.log
-
 # Archivos del sistema
 .DS_Store
 Thumbs.db
-
 # Base de datos local y estado en tiempo de ejecución
 data/processed.json
 processed.json
@@ -56,16 +52,13 @@ data/heartbeat.txt
 data/engagement_boost.json
 data/curated_queue.json
 data/scheduler_slots_state.json
-
 .codegraph/
 branding_token.json
-token_extra.json
 tiktok_token.json
 scripts/_inspect_ig.py
 data/youtube_cookies.txt
 *cookies*.txt
 .env.tiktok_prod
-
 # Datos de runtime (generados por el pipeline, nunca commitear)
 data/traffic_radar.json
 data/viral_playbook.json
@@ -74,3 +67,4 @@ data/real_metrics/
 data/rejected_cache.json
 data/telegram_media_log.json
 data/tiktok_cooldown.json
+# Métricas reales exportadas (scripts/export_youtube_metrics.py)

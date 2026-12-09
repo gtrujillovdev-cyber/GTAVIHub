@@ -12,6 +12,7 @@ from .config import (
     OUTPUT_DIR, TEMP_DIR, AUTO_DUB_ENGLISH, ENABLE_4K_SHORTS,
     ENABLE_QUALITY_GATE, ENABLE_SERIES_CLASSIFIER, ENABLE_EXIF_HYGIENE,
     ENABLE_SEAMLESS_LOOP, ENABLE_STEM_SEPARATION, ENABLE_MULTIPLATFORM_COPY,
+    CLIPPER_MODE,
 )
 from .downloader import download_video_and_subtitles
 from .translator import translate_srt, generate_video_metadata
@@ -278,6 +279,21 @@ def process_single_video(
     print(f"    Auto-Subida: {'SÍ (' + effective_privacy.upper() + ')' if auto_upload else 'NO'}")
     print(f"=======================================================")
 
+    # 0-pre. Pivote Alfa Clipero: solo directos de streamers (Twitch/Kick o lista config/streamers.json).
+    # Resubir guías editadas por YouTubers es contenido reutilizado aunque se les cambie la voz.
+    if CLIPPER_MODE:
+        from .clipper_policy import is_streamer_source
+        allowed, reason = is_streamer_source(url, creator_name)
+        if not allowed:
+            print(f"[✗ Clipper] '{original_title}' ({creator_name or 'sin creador'}) no es un directo de streamer ({reason}). Abortando.")
+            return None
+        from .config import CLIPPER_PLATFORMS
+        allowed_platforms = [p for p in (allowed_platforms or CLIPPER_PLATFORMS) if p in CLIPPER_PLATFORMS]
+        block_instagram = block_instagram or "instagram" not in allowed_platforms
+        if not allowed_platforms:
+            print("[✗ Clipper] Ninguna red permitida para este clip. Abortando.")
+            return None
+
     # 0. PROTOCOLO INNEGOCIABLE DE VALIDACIÓN EXCLUSIVA GTA 6 (Fail-Safe Defense-in-Depth)
     from .channels import is_strictly_gta6, is_official_or_reupload
     from .compliance_auditor import ComplianceAuditor
@@ -352,7 +368,7 @@ def process_single_video(
     multi_beat_active = False
     mb_pkg = None
     _mb_plan = None
-    if os.getenv("GUIDE_MULTI_BEAT_ENABLED", "true").lower() in ("true", "1", "yes"):
+    if not CLIPPER_MODE and os.getenv("GUIDE_MULTI_BEAT_ENABLED", "true").lower() in ("true", "1", "yes"):
         try:
             from .ai_selector import is_location_reward_guide
             if is_location_reward_guide(original_title or "") or "/shorts/" not in (url or "").lower():
@@ -391,6 +407,20 @@ def process_single_video(
     lang_to_use = detected_lang if detected_lang in ["es", "en"] else source_lang
     stems_audio_path = None
 
+    # Modo Clipero: clip 16:9 de directo -> cámara del streamer arriba y juego abajo (9:16).
+    stream_layout = None
+    if CLIPPER_MODE and force_short is not False and video_path and video_path.exists():
+        try:
+            from .facecam_layout import detect_stream_layout, build_stacked_vertical
+            _w0, _h0 = get_video_dimensions(video_path)
+            if _w0 > _h0:
+                stream_layout = detect_stream_layout(video_path)
+                stacked = TEMP_DIR / f"{video_id}_stacked.mp4"
+                if build_stacked_vertical(video_path, stacked, creator_name, stream_layout):
+                    video_path = stacked
+        except Exception as e:
+            print(f"[Facecam] Aviso no bloqueante: {e}")
+
     # Detectar dimensiones, formato y pacing visual real antes de gastar tokens en audio/IA
     width, height = get_video_dimensions(video_path)
     is_vertical = (height > width)
@@ -407,7 +437,8 @@ def process_single_video(
     except Exception:
         clip_dur_sec = 0.0
 
-    if not is_manual_ingest and not is_split_comparison and not allow_official_commentary and clip_dur_sec >= 15.0:
+    # En modo Clipero un clip de directo es un plano continuo: el filtro de cortes de escena lo descartaría siempre.
+    if not CLIPPER_MODE and not is_manual_ingest and not is_split_comparison and not allow_official_commentary and clip_dur_sec >= 15.0:
         try:
             sc_res = subprocess.run(
                 [
@@ -454,7 +485,7 @@ def process_single_video(
     print(f"    Formato Final: {'Vertical 9:16 (Shorts/TikTok/Reels)' if is_short else 'Horizontal 16:9'}")
 
     # Guardián de Frame 0 (antes de doblar/transcribir para mantener sincronía exacta de audio/vídeo)
-    if is_short and not multi_beat_active:
+    if is_short and not multi_beat_active and not CLIPPER_MODE:
         try:
             from .video_editor import ensure_non_map_first_frame
             video_path = ensure_non_map_first_frame(video_path, TEMP_DIR)
@@ -619,7 +650,8 @@ def process_single_video(
         # Si el clip no tiene narración hablada o falló la cuota de IA (Gemini 429), generar comentario editorial
         # (multimodal o fallback mecánico 0-API) para aportar narrativa en español, Pop Karaoke y desbloquear IG Reels.
         if (
-            (not es_srt_path)
+            not CLIPPER_MODE
+            and (not es_srt_path)
             and (
                 mode in ("dub", "subs")
                 or (confirmed_no_speech and os.getenv("AUTO_COMMENTARY_ON_SILENT_GAMEPLAY", "true").lower() in ("1", "true", "yes"))
@@ -695,7 +727,10 @@ def process_single_video(
     # preservar el audio original de Rockstar con subtítulos en español.
     if not multi_beat_active:
         dub_audio_path = None
-        if allow_official_commentary and not is_manual_ingest:
+        if CLIPPER_MODE:
+            print("[*] Modo Clipero: audio original del streamer, sin doblaje TTS.")
+            should_dub = False
+        elif allow_official_commentary and not is_manual_ingest:
             print("[*] Anuncio oficial de Rockstar: preservando banda sonora/audio original sin doblar canciones con TTS.")
             should_dub = False
         elif skip_tts_for_gameplay:
@@ -884,7 +919,7 @@ def process_single_video(
     caspahz_cover_path = None
     caspahz_cover_ready = False
     yt_cover_sec = float(os.getenv("YOUTUBE_FRAME0_COVER_SEC", "0.12") or "0.12")
-    if is_short and video_path and video_path.exists():
+    if is_short and not CLIPPER_MODE and video_path and video_path.exists():
         try:
             from .thumbnail_generator import render_caspahz_cover_image
             cover_res = render_caspahz_cover_image(
@@ -913,7 +948,7 @@ def process_single_video(
         is_official_content=is_official_content,
         archetype=archetype,
         format_preset=target_preset,
-        context_badge=metadata.get("context_badge", ""),
+        context_badge=(f"CLIP: @{creator_name.lstrip('@')}" if CLIPPER_MODE and creator_name else metadata.get("context_badge", "")),
         cached_dimensions=(width, height),
         caspahz_style=is_caspahz_guide,
         cover_image_path=caspahz_cover_path if yt_cover_sec > 0.0 else None,
@@ -970,7 +1005,7 @@ def process_single_video(
 
     # 5c-ter. Portada Caspahz ya inyectada en Frame 0 dentro de render_final_video (máx 2 pases FFmpeg).
     # Si falló antes del render (p. ej. falta de archivo previo), generar al menos la miniatura .jpg para YouTube API.
-    if is_short and output_path.exists() and not caspahz_cover_ready:
+    if is_short and not CLIPPER_MODE and output_path.exists() and not caspahz_cover_ready:
         try:
             from .thumbnail_generator import render_caspahz_cover_image
             cover_res = render_caspahz_cover_image(

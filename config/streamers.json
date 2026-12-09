@@ -1,0 +1,89 @@
+{
+  "_doc": "Streamers que se pueden clipear en modo Clipero (docs/PROMPT_SESION_ALFA.md). Fuente: TwitchMetrics, canales en español con más audiencia que listan Grand Theft Auto VI (consultado el 9 dic 2026). permission: paid_campaign | explicit | unknown. Los grandes empiezan desactivados: mucha competencia de cliperos y sin permiso público confirmado. Pon enabled=true o cambia permission cuando se confirme.",
+  "streamers": [
+    {
+      "handle": "illojuan",
+      "platform": "twitch",
+      "tier": "grande",
+      "permission": "unknown",
+      "enabled": false
+    },
+    {
+      "handle": "rubius",
+      "platform": "twitch",
+      "tier": "grande",
+      "permission": "unknown",
+      "enabled": false
+    },
+    {
+      "handle": "auronplay",
+      "platform": "twitch",
+      "tier": "grande",
+      "permission": "unknown",
+      "enabled": false
+    },
+    {
+      "handle": "juansguarnizo",
+      "platform": "twitch",
+      "tier": "grande",
+      "permission": "unknown",
+      "enabled": false
+    },
+    {
+      "handle": "thegrefg",
+      "platform": "twitch",
+      "tier": "grande",
+      "permission": "unknown",
+      "enabled": false
+    },
+    {
+      "handle": "vegetta777",
+      "platform": "twitch",
+      "tier": "grande",
+      "permission": "unknown",
+      "enabled": false
+    },
+    {
+      "handle": "djmariio",
+      "platform": "twitch",
+      "tier": "mediano",
+      "permission": "unknown",
+      "enabled": true
+    },
+    {
+      "handle": "elmariana",
+      "platform": "twitch",
+      "tier": "mediano",
+      "permission": "unknown",
+      "enabled": true
+    },
+    {
+      "handle": "imantado",
+      "platform": "twitch",
+      "tier": "mediano",
+      "permission": "unknown",
+      "enabled": true
+    },
+    {
+      "handle": "paache_",
+      "platform": "twitch",
+      "tier": "mediano",
+      "permission": "unknown",
+      "enabled": true
+    },
+    {
+      "handle": "roier",
+      "platform": "twitch",
+      "tier": "mediano",
+      "permission": "unknown",
+      "enabled": true
+    },
+    {
+      "handle": "folagorlives",
+      "platform": "twitch",
+      "tier": "mediano",
+      "permission": "unknown",
+      "enabled": true
+    }
+  ]
+}

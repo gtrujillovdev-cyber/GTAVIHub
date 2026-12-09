@@ -382,7 +382,13 @@ def main():
         tag = "🚀 [MODO DÍA DEL ESTRENO]" if launch_active else "[*]"
         print(f"{tag} Iniciando escaneo autónomo multi-fuente (canales + búsquedas + TrafficRadar)...")
         effective_limit = args.max_videos if args.max_videos != MAX_VIDEOS_PER_RUN else get_max_videos_per_run()
-        candidates = fetch_channel_candidates(max_per_channel=effective_limit)
+        from src.config import CLIPPER_MODE
+        if CLIPPER_MODE:
+            # Pivote Alfa Clipero: solo clips de streamers (config/streamers.json), sin guías de YouTubers.
+            from src.twitch_ingest import fetch_streamer_clip_candidates
+            candidates = fetch_streamer_clip_candidates(limit=max(effective_limit * 3, 5))
+        else:
+            candidates = fetch_channel_candidates(max_per_channel=effective_limit)
         
         if not candidates:
             print("[✓] No hay vídeos nuevos pendientes de procesar en ningún canal.")
@@ -399,7 +405,8 @@ def main():
             remaining = filter_repetitive_candidates(remaining)
             if not remaining:
                 break
-            chosen = select_best_candidate_ai(remaining, launch_mode=launch_active)
+            # En modo Clipero el orden ya viene de las vistas reales de Twitch; el selector IA está calibrado para guías.
+            chosen = remaining[0] if CLIPPER_MODE else select_best_candidate_ai(remaining, launch_mode=launch_active)
             if not chosen:
                 break
             

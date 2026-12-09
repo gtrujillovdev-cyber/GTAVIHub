@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 from typing import Optional, Dict, Tuple, Any
 from google import genai
-from .config import GEMINI_API_KEY, GEMINI_MODEL, GEMINI_FALLBACK_MODELS, BUSINESS_EMAIL, MONETIZATION_AFFILIATE_URL
+from .config import GEMINI_API_KEY, GEMINI_MODEL, GEMINI_FALLBACK_MODELS, BUSINESS_EMAIL, MONETIZATION_AFFILIATE_URL, CLIPPER_MODE
 
 _client = None
 
@@ -598,7 +598,7 @@ Devuelve tu respuesta EXACTAMENTE en este formato JSON (sin texto extra):
 POR: @{creator_clean.replace(' ', '')} ({creator_clean})
 🔗 Original: {original_url}
 
-⚖️ Fair Use (Art. 107 Copyright Act) — resumen y guía en español para la comunidad.
+⚖️ Fair Use (Art. 107 Copyright Act) — {"clip con subtítulos y contexto en español; todo el mérito es del streamer" if CLIPPER_MODE else "resumen y guía en español para la comunidad"}.
 📩 {BUSINESS_EMAIL}
 
 #GTA6 #GTAVI #Shorts
