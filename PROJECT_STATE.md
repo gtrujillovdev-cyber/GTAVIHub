@@ -10,6 +10,7 @@
   creadores. Solo datos reales, nada de simulaciones.
 
 ## En curso
+- 2026-12-10: fusionada en main la rama claude/project-thread-ccwl58 (Alfa Clipero Fase 0, merge b932993). Pendiente: crear venv de tests y pasar la suite.
 - (cada agente lo actualiza al empezar y al terminar su sesión)
 
 ## Pendientes
