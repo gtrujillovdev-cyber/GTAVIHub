@@ -7,7 +7,7 @@ Respuesta al prompt `docs/PROMPT_SESION_ALFA.md`, en el formato que pide.
 1. **Streamers:** empezamos con streamers medianos que juegan GTA VI (djmariio, elmariana, imantado, paache_, roier, folagorlives) porque hay menos competencia de cliperos. Los grandes (illojuan, rubius, auronplay, juansguarnizo, thegrefg, vegetta777) quedan en `config/streamers.json` pero desactivados. Fuente: el ranking de TwitchMetrics de canales en español, que muestra a esos 12 con Grand Theft Auto VI como juego (consultado el 9 dic). Ninguno tiene permiso público confirmado todavía (`permission: unknown`), así que cada clip pasa por tu aprobación en Telegram.
 2. **Campañas pagadas:** las de Content Rewards y Whop que se encuentran son de streamers anglosajones (Kai Cenat, Lacy, Dasgasd3m, Dylan Page, Boeshi…) y no hay ninguna en español. No encajan con un canal hispano, así que quedan para la Fase 5. Ojo: según esas guías, Rockstar retira cinemáticas sueltas, el final, montajes de historia, filtraciones y exploits; el valor del clip tiene que estar en la reacción del streamer.
 3. **Red principal:** TikTok, con YouTube Shorts como espejo. Se revisa con el CSV de la Fase 0.
-4. **Twitch API:** no hace falta para arrancar. La ingesta usa yt-dlp sobre la página de clips de cada streamer. Si un día creas credenciales en dev.twitch.tv, basta con poner `TWITCH_CLIENT_ID` y `TWITCH_CLIENT_SECRET` en el `.env` y se filtra por el juego GTA VI con datos exactos de vistas.
+4. **Twitch API:** la ingesta funciona sin credenciales con yt-dlp, pero así no se sabe de qué juego es cada clip y solo pasan los que dicen GTA 6 en el título. En la prueba real del 9 dic, de los 6 clips más vistos solo 1 era de GTA 6 y otro era de Wii Party. **Recomendado:** crear credenciales en dev.twitch.tv (5 minutos) y poner `TWITCH_CLIENT_ID` y `TWITCH_CLIENT_SECRET` en el `.env`; con ellas se filtra por el juego GTA VI y entran todos los clips válidos.
 5. **Token de YouTube:** `token_extra.json` ya tiene el scope de Analytics; no hay que regenerarlo.
 6. **Capturas de TikTok y YouTube Studio:** opcionales. Si no llegan, la Fase 0 se queda con los datos de YouTube Analytics.
 
@@ -73,6 +73,13 @@ Para cada canal: streamers que clipea, frecuencia, duración, layout, estilo de 
    *Riesgo:* bajo, solo lectura. Puede pedir reautorizar el token si falta el scope.
 
 Tests: 238 en total; los 13 que fallan son los mismos que fallan en `main` en un entorno sin `h264_videotoolbox` ni `GEMINI_API_KEY`. Los 4 tests del flujo antiguo de doblaje ahora fuerzan el modo legacy.
+
+## Fase 0: primeros datos reales (YouTube @gtavihubextra, 60 días, export del 9 dic)
+
+- 41 vídeos; 9.759 vistas; +1 suscriptor neto.
+- Fuentes: feed de Shorts 7.891 vistas (80,9 %), búsqueda de YouTube 1.619 (16,6 %).
+- Los 5 con más vistas: Willyrex agarre (2.254), DaniRep primera vez (1.466), arma legendaria oculta (1.361), comparativa PS5 vs PRO (1.324), gameplay PS5 Pro 4K (1.228). Los últimos vídeos tienen entre 0 y 3 vistas.
+- Lectura: los dos mejores son momentos de creadores reaccionando, no guías. Apoya la hipótesis del pivote, aunque con muy pocos datos.
 
 ## Hipótesis del experimento (plantilla)
 

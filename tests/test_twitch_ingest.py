@@ -35,7 +35,8 @@ class TestRanking(unittest.TestCase):
 
 class TestFetch(unittest.TestCase):
     def test_ytdlp_fallback_without_credentials(self):
-        entries = [{"id": "Slug1", "url": "https://clips.twitch.tv/Slug1", "title": "GTA 6 locura", "duration": 25}]
+        entries = [{"id": "Slug1", "url": "https://clips.twitch.tv/Slug1", "title": "GTA 6 locura", "duration": 25},
+                   {"id": "Wii", "url": "https://clips.twitch.tv/Wii", "title": "WII PARTY CON CASTIGO", "duration": 25}]
         streamers = [{"handle": "paache_", "platform": "twitch", "enabled": True},
                      {"handle": "off", "platform": "twitch", "enabled": False}]
         with mock.patch.dict("os.environ", {"TWITCH_CLIENT_ID": "", "TWITCH_CLIENT_SECRET": ""}), \
@@ -46,6 +47,7 @@ class TestFetch(unittest.TestCase):
         flat.assert_called_once_with("https://www.twitch.tv/paache_/clips?filter=clips&range=7d", 10)
         self.assertEqual(out[0]["id"], "twclip_Slug1")
         self.assertEqual(out[0]["uploader"], "paache_")
+        self.assertEqual(len(out), 1)  # el clip sin GTA 6 en el título se descarta
 
     def test_helix_filters_by_gta6_game_id(self):
         def fake_get(path, params, token, cid):

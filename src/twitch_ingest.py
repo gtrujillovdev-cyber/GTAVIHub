@@ -173,6 +173,10 @@ def fetch_streamer_clip_candidates(limit: int = 5, hours: int = 48) -> List[Dict
             print(f"[TwitchIngest] Helix falló ({e}); uso yt-dlp.")
     if not clips:
         clips = fetch_clips_ytdlp(logins, range_="24hr" if hours <= 24 else "7d")
+        # Sin Helix no sabemos el juego del clip: solo pasan los que dicen GTA 6 en el título.
+        # (Prueba real 9 dic: de 6 clips top, 1 era de GTA 6 y otro de Wii Party.)
+        from .channels import is_strictly_gta6
+        clips = [c for c in clips if is_strictly_gta6(c.get("title", ""))]
     try:
         from .channels import get_processed_ids
         processed = get_processed_ids()

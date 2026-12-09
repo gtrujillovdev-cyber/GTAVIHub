@@ -65,3 +65,6 @@ scripts/_inspect_ig.py
 data/youtube_cookies.txt
 *cookies*.txt
 .env.tiktok_prod
+
+# Métricas reales exportadas (scripts/export_youtube_metrics.py)
+data/real_metrics/
