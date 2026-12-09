@@ -74,6 +74,25 @@ Para cada canal: streamers que clipea, frecuencia, duración, layout, estilo de 
 
 Tests: 238 en total; los 13 que fallan son los mismos que fallan en `main` en un entorno sin `h264_videotoolbox` ni `GEMINI_API_KEY`. Los 4 tests del flujo antiguo de doblaje ahora fuerzan el modo legacy.
 
+## Cumplimiento y riesgo de baneo por red (investigado el 9 dic 2026)
+
+**Conclusión:** un clip de streamer con subtítulos, recorte y crédito **no basta como contenido original en ninguna red**. Hace falta una aportación propia real (opinión, contexto o montaje con intención). El permiso o el crédito del streamer no lo convierten en original.
+
+| Red | Norma vigente | Qué penaliza | Qué haremos |
+|---|---|---|---|
+| **YouTube Shorts** | Desde el 1 oct 2026 el feed de Shorts prioriza el contenido original y reduce el alcance de canales que "principalmente agregan o resuben" vídeos de otros. Pide "tu propia voz, narrativa o punto de vista" y avisa de que "ediciones técnicas menores o basadas en plantillas" no bastan ([vid2shorts](https://vid2shorts.com/blog/youtube-shorts-original-content-update-2026)). La política de contenido reutilizado del Programa de Partners sigue igual desde julio de 2025: clips y reacciones solo son monetizables con "comentario original significativo" ([SEJ](https://www.searchenginejournal.com/youtube-clarifies-monetization-update-targeting-spam-not-reaction-channels/550123/)) | Canal de clips con subtítulos y recorte; narración que solo describe | Solo se publica en YouTube un clip con opinión propia (nota de voz de 10–20 s o tarjeta de contexto con opinión). Sin eso, no va a YouTube |
+| **TikTok** (principal) | Lo "no original o reutilizado sin nada nuevo" queda fuera del Para Ti y de Creator Rewards; reincidir puede restringir la cuenta, y usar otra cuenta para esquivarlo cuenta como evasión ([justclip](https://justclip.ai/blog/tiktok-unoriginal-content-policy)) | Marcas de agua ajenas, clips mínimamente editados y mezclas sin aporte | Edición creativa propia: gancho en el clímax, tarjeta de contexto, zoom en la reacción, subtítulos y opinión. Sin logos ni marcas de agua de otros. Etiqueta de contenido de marca en clips de campañas pagadas |
+| **Instagram** | Las cuentas que publican sobre todo contenido ajeno dejan de recomendarse a quien no las sigue; dar crédito, recortar o poner marca de agua no cuenta como original ([PetaPixel](https://petapixel.com/2026/04/30/new-instagram-policies-target-reposted-content/)) | Cuentas agregadoras | Se queda apagado (ya estaba suspendido por `instagrapi`) |
+| **X** | Publicación manual | DMCA si el titular reclama | Versión 16:9 nativa con crédito y enlace al clip original; mejor citar el post del propio streamer cuando exista |
+| **Rockstar / Take-Two** | Retira filtraciones, el final, cinemáticas sueltas, montajes de historia, programas de la TV del juego y exploits; solo tolera el uso no comercial ([voidmob](https://voidmob.com/blog/gta-6-clipping)) | Spoilers y clips centrados en la historia | Solo momentos de reacción del streamer, nunca cinemáticas ni misiones de historia |
+| **Música con licencia** | Las radios del juego pueden activar Content ID ([Mubert](https://mubert.com/blog/gta-6-dmca-radio-streaming-content-id)) | Reclamaciones o bloqueos | Descartar clips con la radio del coche sonando (revisión en el Co-Pilot) |
+
+**Contenido a medida por algoritmo:**
+- **TikTok:** 15–35 s, gancho en el segundo 0, 9:16 con facecam arriba, subtítulos grandes, título corto "streamer + situación", 3–4 hashtags, sin enlaces. Hasta 2–3 al día.
+- **YouTube Shorts:** solo clips con opinión propia; título descriptivo para búsqueda ("Rubius y la policía en GTA 6"), porque el 16,6 % de las vistas reales viene del buscador. Máximo 1–2 al día.
+- **X:** 16:9 nativo de 20–60 s con contexto en el texto del post, publicado a mano.
+- **Instagram:** no se publica.
+
 ## Fase 0: primeros datos reales (YouTube @gtavihubextra, 60 días, export del 9 dic)
 
 - 41 vídeos; 9.759 vistas; +1 suscriptor neto.
