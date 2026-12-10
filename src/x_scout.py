@@ -23,6 +23,9 @@ from .viral_discovery import calculate_virality_score
 X_PROFILE_DIR = BASE_DIR / "assets" / ".browser_profiles" / "x_user_data"
 X_STORAGE_STATE_FILE = BASE_DIR / "assets" / ".browser_profiles" / "x_storage_state.json"
 X_TASTE_PROFILE_FILE = DATA_DIR / "x_taste_profile.json"
+# Perfil TECH (separado del de GTA6): gustos de tecnología / desarrollo / IA
+# que Gabriel marca con Like en X. No alimenta la cola de clips de GTA6.
+X_TECH_TASTE_PROFILE_FILE = DATA_DIR / "x_tech_taste_profile.json"
 
 GTA6_KEYWORDS = [
     "gta 6", "gta vi", "grand theft auto 6", "grand theft auto vi",
@@ -38,6 +41,30 @@ TASTE_TOPIC_MAP = {
     "misterios": ["secret", "secreto", "easter egg", "mystery", "misterio", "map", "mapa", "leak", "hidden", "oculto", "oculta", "legendaria", "detalle"],
     "personajes": ["lucia", "jason", "npc", "character", "protagonist", "trailer"],
     "humor_reaccion": ["funny", "caos", "chaos", "fail", "wtf", "crazy"],
+}
+
+TECH_KEYWORDS = [
+    "mcp", "model context protocol", "langchain", "langgraph", "crewai",
+    "openai", "anthropic", "claude", "gemini", "chatgpt", "llm", "agent",
+    "agente", "agentic", "rag", "embedding", "vector", "prompt",
+    "cursor", "copilot", "antigravity", "windsurf", "v0", "bolt",
+    "fastapi", "flask", "django", "next.js", "nextjs", "react", "astro",
+    "python", "typescript", "rust", "golang", "docker", "kubernetes",
+    "github actions", "ci/cd", "playwright", "pytest", "tailwind",
+    "supabase", "firebase", "aws", "azure", "gcp", "vercel",
+    "magnific", "midjourney", "stable diffusion", "elevenlabs",
+    "ai video", "video ia", "videojuego", "indie game", "gamedev",
+    "stack", "framework", "api", "sdk", "devops", "linux",
+]
+
+TECH_TASTE_TOPIC_MAP = {
+    "ia_agentes": ["mcp", "agent", "agente", "langchain", "langgraph", "crewai", "autonomous", "autónomo", "rag", "tool use", "function calling"],
+    "llm_modelos": ["llm", "gpt", "claude", "gemini", "openai", "anthropic", "embedding", "prompt", "fine-tuning", "context window"],
+    "dev_tools": ["cursor", "copilot", "antigravity", "windsurf", "ide", "vscode", "debug", "terminal"],
+    "web_backend": ["fastapi", "flask", "django", "next.js", "nextjs", "react", "astro", "api", "backend", "frontend", "tailwind"],
+    "infra_cloud": ["docker", "kubernetes", "aws", "azure", "gcp", "vercel", "supabase", "firebase", "ci/cd", "github actions", "devops", "linux"],
+    "creacion_contenido_ia": ["magnific", "midjourney", "stable diffusion", "elevenlabs", "ai video", "video ia", "sora", "runway"],
+    "gamedev": ["gamedev", "videojuego", "indie game", "unity", "unreal", "godot"],
 }
 
 YOUTUBE_RE = re.compile(
@@ -63,6 +90,18 @@ def _is_gta6_tweet(text: str) -> bool:
         return is_strictly_gta6(text)
     except Exception:
         return any(kw in tl for kw in GTA6_KEYWORDS)
+
+
+def _is_tech_tweet(text: str) -> bool:
+    """True si el tweet es de tecnología/desarrollo/IA y NO es de GTA6.
+
+    Los perfiles se mantienen disjuntos: un tweet de GTA6 hecho con IA
+    cuenta como GTA6, no como tech, para no contaminar el perfil tech.
+    """
+    if _is_gta6_tweet(text):
+        return False
+    tl = (text or "").lower()
+    return any(kw in tl for kw in TECH_KEYWORDS)
 
 
 def _parse_views(text: str) -> int:
@@ -158,6 +197,56 @@ def update_x_taste_profile(liked_tweets: List[Dict[str, Any]]) -> Dict[str, Any]
     }
     X_TASTE_PROFILE_FILE.parent.mkdir(parents=True, exist_ok=True)
     X_TASTE_PROFILE_FILE.write_text(json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8")
+    return profile
+
+
+def load_x_tech_taste_profile() -> Dict[str, Any]:
+    """Perfil tech persistente (data/x_tech_taste_profile.json)."""
+    if not X_TECH_TASTE_PROFILE_FILE.exists():
+        return {"preferred_topics": [], "preferred_creators": [], "dynamic_queries": [], "liked_samples": 0}
+    try:
+        data = json.loads(X_TECH_TASTE_PROFILE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {"preferred_topics": [], "preferred_creators": [], "dynamic_queries": [], "liked_samples": 0}
+
+
+def update_x_tech_taste_profile(liked_tweets: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Analiza tweets con like de tecnología y actualiza el perfil tech.
+
+    Misma forma que update_x_taste_profile pero con TECH_TASTE_TOPIC_MAP
+    y sin prefijo "GTA 6" en las queries. No toca el perfil de GTA6 ni
+    la cola de clips.
+    """
+    existing = load_x_tech_taste_profile()
+    if not liked_tweets:
+        return existing
+
+    topic_counts: Counter = Counter()
+    creator_counts: Counter = Counter()
+    for t in liked_tweets:
+        txt = (t.get("title") or "").lower()
+        for topic, kws in TECH_TASTE_TOPIC_MAP.items():
+            if any(kw in txt for kw in kws):
+                topic_counts[topic] += 1
+        creator = (t.get("uploader") or "").strip()
+        if creator and creator not in ("X Timeline", "X Likes"):
+            creator_counts[creator] += 1
+
+    top_topics = [t for t, _ in topic_counts.most_common(4)]
+    top_creators = [c for c, _ in creator_counts.most_common(8)]
+    dynamic_queries = list(top_topics[:3])
+
+    profile = {
+        "updated_at": datetime.now().isoformat(),
+        "liked_samples": len(liked_tweets),
+        "preferred_topics": top_topics or existing.get("preferred_topics", []),
+        "preferred_creators": top_creators or existing.get("preferred_creators", []),
+        "dynamic_queries": dynamic_queries or existing.get("dynamic_queries", []),
+        "topic_weights": dict(topic_counts),
+    }
+    X_TECH_TASTE_PROFILE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    X_TECH_TASTE_PROFILE_FILE.write_text(json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8")
     return profile
 
 
@@ -647,6 +736,100 @@ def scan_x_timeline(
     liked = sum(1 for c in all_candidates if c.get("is_liked"))
     print(f"[X Scout] {len(all_candidates)} candidatos GTA6 encontrados ({liked} con like tuyo).")
     return all_candidates
+
+
+def scan_x_tech_likes(max_scrolls: int = 8) -> List[Dict[str, Any]]:
+    """
+    Escanea solo los Likes de X buscando tecnología/desarrollo/IA y
+    actualiza data/x_tech_taste_profile.json (temas, creadores, queries).
+
+    No toca el perfil de GTA6, no ingiere clips ni registra fuentes:
+    el perfil tech es solo una fuente de ideas para futuros proyectos.
+    Devuelve los likes tech encontrados como {"title", "uploader"}.
+    """
+    if not X_PROFILE_DIR.exists() and not X_STORAGE_STATE_FILE.exists():
+        print("[X Tech Scout] Sin perfil de sesión ni storage_state. Ejecuta: python3 scripts/setup_x_session.py --sync")
+        return []
+
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("[X Tech Scout] playwright no instalado en el entorno.")
+        return []
+
+    liked_tech: List[Dict[str, Any]] = []
+    seen: set = set()
+    print("[X Tech Scout] Iniciando navegador headless con sesión de X...")
+    with sync_playwright() as p:
+        try:
+            if X_STORAGE_STATE_FILE.exists():
+                browser = p.chromium.launch(
+                    headless=True,
+                    args=["--disable-blink-features=AutomationControlled", "--no-sandbox", "--disable-dev-shm-usage"],
+                )
+                context = browser.new_context(
+                    storage_state=str(X_STORAGE_STATE_FILE),
+                    user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    viewport={"width": 1280, "height": 800},
+                )
+            else:
+                context = p.chromium.launch_persistent_context(
+                    user_data_dir=str(X_PROFILE_DIR),
+                    headless=True,
+                    args=["--disable-blink-features=AutomationControlled", "--no-sandbox", "--disable-dev-shm-usage"],
+                    user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    viewport={"width": 1280, "height": 800},
+                )
+        except Exception as e:
+            print(f"[X Tech Scout] Error lanzando navegador: {e}")
+            return []
+
+        page = context.pages[0] if context.pages else context.new_page()
+        try:
+            page.goto("https://x.com/home", wait_until="domcontentloaded", timeout=35000)
+            page.wait_for_timeout(3500)
+            if "login" in page.url.lower():
+                print("[X Tech Scout] Sesión caducada. Ejecuta: .venv/bin/python3 scripts/setup_x_session.py --fresh --sync")
+                context.close()
+                return []
+            profile_link = page.query_selector('a[data-testid="AppTabBar_Profile_Link"]')
+            profile_href = profile_link.get_attribute("href") if profile_link else ""
+            likes_url = f"https://x.com{profile_href.rstrip('/')}/likes" if profile_href else "https://x.com/i/history/likes"
+            print(f"[X Tech Scout] Escaneando tus Likes en {likes_url}...")
+            page.goto(likes_url, wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_timeout(4500)
+            _dismiss_cookie_banner(page)
+            for _ in range(max_scrolls):
+                for tweet_el in page.query_selector_all('[data-testid="tweet"]'):
+                    try:
+                        tweet_text = tweet_el.inner_text() or ""
+                        if not _is_tech_tweet(tweet_text):
+                            continue
+                        key = tweet_text[:120]
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        uploader = "X Likes"
+                        try:
+                            user_el = tweet_el.query_selector('[data-testid="User-Name"]')
+                            if user_el:
+                                uploader = user_el.inner_text().split("\n")[0].strip() or uploader
+                        except Exception:
+                            pass
+                        liked_tech.append({"title": tweet_text[:180].strip().replace("\n", " "), "uploader": uploader})
+                    except Exception:
+                        continue
+                page.evaluate("window.scrollBy(0, 1800)")
+                page.wait_for_timeout(2200)
+        except Exception as e:
+            print(f"[X Tech Scout] Error durante el escaneo: {e}")
+        context.close()
+
+    if liked_tech:
+        prof = update_x_tech_taste_profile(liked_tech)
+        print(f"[X Tech Taste] Perfil actualizado: temas={prof.get('preferred_topics')} ({len(liked_tech)} likes tech)")
+    print(f"[X Tech Scout] {len(liked_tech)} likes tech encontrados.")
+    return liked_tech
 
 
 def print_x_leaderboard(candidates: List[Dict[str, Any]]) -> None:
