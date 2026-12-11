@@ -143,7 +143,3 @@ Cada vídeo procesado por `main.py` o los daemons de `cron` inyecta automáticam
 2. **En el comentario anclado:** La pregunta polarizante de debate con llamada directa a la reserva de GTA 6 en Amazon y al Linktree.
 3. **En TikTok e Instagram:** Copy con llamada al enlace de la biografía (`@gtavihubspain`).
 
-Para consultar o imprimir todos los enlaces y textos listos para copiar en cualquier momento, ejecuta:
-```bash
-python3 scripts/setup_channel_branding.py
-```

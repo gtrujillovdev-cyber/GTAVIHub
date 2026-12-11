@@ -571,22 +571,9 @@ Devuelve tu respuesta EXACTAMENTE en este formato JSON (sin texto extra):
             "Pistas musicales y efectos pertenecen a sus respectivos autores y licenciatarios de YouTube Audio Library / Take-Two Interactive.\n"
         )
 
-    try:
-        from .affiliates import (
-            format_description_affiliate_block,
-            format_pinned_comment_affiliates,
-            format_pinned_comment_clean,
-            is_affiliates_enabled
-        )
-        if is_affiliates_enabled():
-            affiliate_block = format_description_affiliate_block()
-            pinned_comment = format_pinned_comment_affiliates(debate_question)
-        else:
-            affiliate_block = ""
-            pinned_comment = format_pinned_comment_clean(debate_question)
-    except Exception as e:
-        affiliate_block = ""
-        pinned_comment = f"{debate_question}" if debate_question else "¿Te funcionó o ya lo habían parcheado? Comenta abajo 👇"
+    # src.affiliates se eliminó en el prune 5e84e94; se mantiene el fallback exacto.
+    affiliate_block = ""
+    pinned_comment = f"{debate_question}" if debate_question else "¿Te funcionó o ya lo habían parcheado? Comenta abajo 👇"
 
     if is_short:
         # Descripción humana, limpia y variada (sin bloque plantilla idéntico anti-spam), con atribución Fair Use obligatoria
