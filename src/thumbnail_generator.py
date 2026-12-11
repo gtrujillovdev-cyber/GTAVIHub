@@ -1,12 +1,13 @@
 import os
 import json
+import hashlib
 import textwrap
 import subprocess
 from pathlib import Path
 from typing import Optional, Dict, Any
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
 
-from .config import CANVAS_WIDTH, CANVAS_HEIGHT
+from .config import CANVAS_WIDTH, CANVAS_HEIGHT, DATA_DIR
 from .emoji_renderer import (
     split_text_and_emojis,
     measure_composite_line,
@@ -426,6 +427,226 @@ def _generate_caspahz_cover_via_gemini(
     return None
 
 
+def _cover_seed(title_text: str, line1: str, line2: str, attempt: int = 0) -> int:
+    """Seed determinista por vídeo para Pollinations.
+
+    Sin seed, Pollinations devuelve la misma imagen cacheada para el mismo
+    prompt (la portada del coche amarillo deforme se repitió 4 veces el
+    8-9 dic 2026). Derivarla de título + líneas hace que cada vídeo pida
+    una imagen distinta, pero reproducible; `attempt` permite reintentar
+    con otra imagen cuando la deduplicación detecta un fondo repetido.
+    """
+    material = f"{title_text}|{line1}|{line2}|{attempt}".encode("utf-8")
+    return int(hashlib.sha256(material).hexdigest()[:8], 16) % 1_000_000_000
+
+
+def _build_pollinations_prompt(
+    title_text: str,
+    line1: str,
+    line2: str,
+    category_hint: str = "",
+    seed: int = 0,
+) -> str:
+    """Prompt del fondo IA, con variación determinista según la seed.
+
+    Antes, los títulos sin categoría específica caían en un prompt por
+    defecto literalmente idéntico, así que coches distintos compartían
+    fondo. Ahora el prompt por defecto incluye el nombre del coche/tema
+    (line1) y elige ángulo, color y escenario según la seed.
+    """
+    import re
+
+    blob = f"{title_text} {category_hint} {line1} {line2}".lower()
+
+    color_map = [
+        (r"\b(azul celeste|celeste|cyan|cian)\b", "electric sky-blue"),
+        (r"\b(azul|blue)\b", "vibrant cyan-blue"),
+        (r"\b(verde|green)\b", "lime-green"),
+        (r"\b(rojo|red)\b", "fiery crimson red"),
+        (r"\b(negro|black|oscuro)\b", "stealth matte black"),
+        (r"\b(amarillo|yellow|dorado|gold)\b", "metallic gold"),
+        (r"\b(rosa|pink|morado|purple|lila)\b", "neon magenta-purple"),
+        (r"\b(blanco|white)\b", "pearl white"),
+    ]
+    color_adj = ""
+    for pat, desc in color_map:
+        if re.search(pat, blob):
+            color_adj = desc
+            break
+    if not color_adj:
+        # Sin color en el título, la seed elige uno: dos vídeos distintos
+        # ya no piden el mismo coche del mismo color.
+        palette = [
+            "electric sky-blue", "fiery crimson red", "lime-green",
+            "neon magenta-purple", "pearl white", "stealth matte black",
+            "metallic gold", "vibrant cyan-blue",
+        ]
+        color_adj = palette[seed % len(palette)]
+
+    if re.search(r"\b(tanque|tank)\b", blob):
+        subject = (
+            "heavy armored military battle tank parked in front of a secret jungle military bunker entrance in Leonida "
+            "at dramatic golden-orange dusk, volumetric dust and sparks, golden rim light"
+        )
+    elif re.search(r"\b(helic[oó]ptero|chopper|jet|caza|avi[oó]n)\b", blob):
+        subject = (
+            "stealth military attack helicopter hovering low over a glowing Miami Vice City helipad at dramatic sunset, "
+            "neon skyline reflections, cinematic lens flare, golden rim lighting"
+        )
+    elif re.search(r"\b(b[uú]nker|bunker)\b", blob):
+        subject = (
+            "opened heavy rusted underground military bunker vault door revealing glowing tactical weapon crates and armored vehicle inside "
+            "at twilight in Leonida, dramatic volumetric lighting, sparks"
+        )
+    elif re.search(r"\b(boomer|lanzagranadas|grenade|rifle|escopeta|shotgun|pistola|pistol|arma|weapon|cuchillo|knife|katana|sniper)\b", blob):
+        subject = (
+            "hyper-detailed custom tactical rifle and heavy grenade launcher resting on a glowing neon-lit stash table "
+            "inside a gritty Vice City hideout, dramatic golden rim light, floating embers"
+        )
+    elif re.search(r"\b(polic[ií]a|police|cops|guarida|hideout|atraco|robo|heist|caja fuerte|safe|dinero|money|\$)\b", blob):
+        subject = (
+            f"{color_adj} getaway sports car parked outside a neon-lit Vice City warehouse hideout with glowing stacks of cash "
+            "and dramatic red-and-blue police siren reflections on wet asphalt at night"
+        )
+    elif re.search(r"\b(charger|transgressor|muscle|cl[aá]sico|classic|mustang|dominator|gauntlet|vigero)\b", blob):
+        subject = (
+            f"dramatic low-angle 3/4 front hero shot of a {color_adj} classic American muscle car parked in front of an open secret garage "
+            "in Miami Vice City at neon golden dusk, palm silhouettes, wet asphalt reflections, glowing headlights"
+        )
+    else:
+        angles = [
+            "dramatic low-angle 3/4 front hero shot",
+            "dynamic rear 3/4 shot with glowing taillights",
+            "side profile hero shot with motion-blurred background",
+            "front head-on hero shot with flared headlights",
+        ]
+        scenes = [
+            "a Miami Vice City palm boulevard at neon golden sunset",
+            "a neon-lit Ocean Drive strip at blue-hour dusk",
+            "a coastal Leonida highway overlook at fiery sunset",
+            "a rain-slick downtown Vice City avenue at night",
+        ]
+        subject_name = (line1 or "exotic luxury supercar").strip().title()
+        subject = (
+            f"{angles[seed % len(angles)]} of a {color_adj} {subject_name} exotic luxury supercar parked in "
+            f"{scenes[(seed // len(angles)) % len(scenes)]}, "
+            "wet asphalt reflections, glowing headlights, golden rim lighting"
+        )
+
+    return (
+        f"GTA 6 RAGE 9 photorealistic video game key cover art, {subject}, "
+        "lower 60 percent hero composition with moody dark neon sky in upper 38 percent, "
+        "ultra detailed, 8k, clean image, no text, no letters, no words, no watermark, no HUD, no map, vertical 9:16"
+    )
+
+
+# Umbral de deduplicación: con dHash de 64 bits, la misma imagen da
+# distancia 0 y un casi-duplicado (misma escena, otro texto encima) queda
+# en <= 6 bits distintos (~90 % de similitud). Escenas distintas suelen
+# superar los 12 bits, así que 6 separa repetidas sin falsos positivos.
+COVER_DEDUP_MAX_HAMMING = 6
+COVER_HASHES_MAX = 50
+COVER_DEDUP_ATTEMPTS = 3
+
+
+def _dhash_image(img: Image.Image, hash_size: int = 8) -> int:
+    """Hash perceptual dHash de 64 bits con PIL, sin dependencias nuevas."""
+    gray = img.convert("L").resize(
+        (hash_size + 1, hash_size), Image.Resampling.LANCZOS
+    )
+    pixels = list(gray.getdata())
+    value = 0
+    for row in range(hash_size):
+        for col in range(hash_size):
+            left = pixels[row * (hash_size + 1) + col]
+            right = pixels[row * (hash_size + 1) + col + 1]
+            value = (value << 1) | (1 if left > right else 0)
+    return value
+
+
+def _hamming_distance(a: int, b: int) -> int:
+    return bin(a ^ b).count("1")
+
+
+def _cover_hashes_path() -> Path:
+    return DATA_DIR / "cover_hashes.json"
+
+
+def _load_cover_hashes(path: Optional[Path] = None) -> list:
+    """Lee el registro de hashes; si falta o está corrupto, lista vacía.
+
+    El registro es una ayuda de deduplicación, nunca un requisito: un JSON
+    dañado no debe tumbar el pipeline de publicación.
+    """
+    target = path or _cover_hashes_path()
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+        hashes = data.get("hashes", []) if isinstance(data, dict) else data
+        return [int(h) for h in hashes if isinstance(h, (int, str))]
+    except Exception:
+        return []
+
+
+def _record_cover_hash(
+    cover_hash: int,
+    path: Optional[Path] = None,
+    max_entries: int = COVER_HASHES_MAX,
+) -> None:
+    """Añade un hash al registro, conservando solo los últimos N."""
+    target = path or _cover_hashes_path()
+    try:
+        hashes = _load_cover_hashes(target)
+        hashes.append(int(cover_hash))
+        hashes = hashes[-max_entries:]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps({"hashes": hashes}, indent=2), encoding="utf-8"
+        )
+    except Exception as e:
+        print(f"[Caspahz Cover] No se pudo registrar el hash de portada: {e}")
+
+
+def _is_duplicate_cover(
+    cover_hash: int,
+    recent_hashes: list,
+    max_hamming: int = COVER_DEDUP_MAX_HAMMING,
+) -> bool:
+    return any(
+        _hamming_distance(cover_hash, int(h)) <= max_hamming
+        for h in recent_hashes
+    )
+
+
+def _fetch_pollinations_image(
+    url: str, target_w: int, target_h: int
+) -> Optional[Image.Image]:
+    """Descarga y reencuadra el fondo de Pollinations. None si falla."""
+    import io
+    import requests
+
+    r = requests.get(url, timeout=25)
+    ctype = (r.headers.get("content-type") or "").lower()
+    if r.status_code != 200 or not ctype.startswith("image/") or len(r.content) <= 15000:
+        return None
+    im = Image.open(io.BytesIO(r.content)).convert("RGB")
+    iw, ih = im.size
+    # Recortar banda inferior (8 %) donde Pollinations estampa su logo en tier gratuito
+    crop_bot_h = max(100, int(ih * 0.92))
+    im = im.crop((0, 0, iw, crop_bot_h))
+    cw, ch = im.size
+    target_ratio = target_w / target_h
+    cur_ratio = cw / max(1, ch)
+    if cur_ratio > target_ratio:
+        new_w = int(ch * target_ratio)
+        left = max(0, (cw - new_w) // 2)
+        im = im.crop((left, 0, left + new_w, ch))
+    elif cur_ratio < target_ratio:
+        new_h = int(cw / target_ratio)
+        top = max(0, (ch - new_h) // 2)
+        im = im.crop((0, top, cw, top + new_h))
+    return im.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+
 def _generate_caspahz_bg_via_pollinations(
     title_text: str,
     line1: str,
@@ -437,96 +658,40 @@ def _generate_caspahz_bg_via_pollinations(
     """
     Genera fondo limpio 9:16 cinematográfico estilo GTA 6 RAGE 9 vía Pollinations.ai (gratis):
     - Adapta sujeto, color y ambientación exactamente al tema del vídeo (coche, arma, helicóptero, guarida/atraco).
+    - Seed única por vídeo y prompt con variación: dos vídeos distintos no comparten fondo.
+    - Deduplicación por dHash contra las últimas portadas: si el fondo se repite,
+      reintenta con otra seed y, si sigue duplicado, devuelve None para caer
+      al fotograma real del clip.
     - Valida Content-Type imagen y tamaño > 15 KB (descarta JSON 402 de límite de tasa sin errores).
     - Recorta el 8 % inferior para eliminar la marca de agua `pollinations.ai` y reencuadra a 9:16 exacto.
     """
     try:
-        import io
-        import re
         import urllib.parse
-        import requests
 
-        blob = f"{title_text} {category_hint} {line1} {line2}".lower()
-
-        # Detectar color específico si aparece en el título
-        color_map = [
-            (r"\b(azul celeste|celeste|cyan|cian)\b", "electric sky-blue"),
-            (r"\b(azul|blue)\b", "vibrant cyan-blue"),
-            (r"\b(verde|green)\b", "lime-green"),
-            (r"\b(rojo|red)\b", "fiery crimson red"),
-            (r"\b(negro|black|oscuro)\b", "stealth matte black"),
-            (r"\b(amarillo|yellow|dorado|gold)\b", "metallic gold"),
-            (r"\b(rosa|pink|morado|purple|lila)\b", "neon magenta-purple"),
-            (r"\b(blanco|white)\b", "pearl white"),
-        ]
-        color_adj = "sleek glossy"
-        for pat, desc in color_map:
-            if re.search(pat, blob):
-                color_adj = desc
-                break
-
-        if re.search(r"\b(tanque|tank)\b", blob):
-            subject = (
-                "heavy armored military battle tank parked in front of a secret jungle military bunker entrance in Leonida "
-                "at dramatic golden-orange dusk, volumetric dust and sparks, golden rim light"
+        recent_hashes = _load_cover_hashes()
+        for attempt in range(COVER_DEDUP_ATTEMPTS):
+            seed = _cover_seed(title_text, line1, line2, attempt=attempt)
+            prompt = _build_pollinations_prompt(
+                title_text, line1, line2,
+                category_hint=category_hint, seed=seed,
             )
-        elif re.search(r"\b(helic[oó]ptero|chopper|jet|caza|avi[oó]n)\b", blob):
-            subject = (
-                "stealth military attack helicopter hovering low over a glowing Miami Vice City helipad at dramatic sunset, "
-                "neon skyline reflections, cinematic lens flare, golden rim lighting"
+            url = (
+                f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}"
+                f"?width=720&height=1280&nologo=true&enhance=true&seed={seed}"
             )
-        elif re.search(r"\b(b[uú]nker|bunker)\b", blob):
-            subject = (
-                "opened heavy rusted underground military bunker vault door revealing glowing tactical weapon crates and armored vehicle inside "
-                "at twilight in Leonida, dramatic volumetric lighting, sparks"
-            )
-        elif re.search(r"\b(boomer|lanzagranadas|grenade|rifle|escopeta|shotgun|pistola|pistol|arma|weapon|cuchillo|knife|katana|sniper)\b", blob):
-            subject = (
-                "hyper-detailed custom tactical rifle and heavy grenade launcher resting on a glowing neon-lit stash table "
-                "inside a gritty Vice City hideout, dramatic golden rim light, floating embers"
-            )
-        elif re.search(r"\b(polic[ií]a|police|cops|guarida|hideout|atraco|robo|heist|caja fuerte|safe|dinero|money|\$)\b", blob):
-            subject = (
-                f"{color_adj} getaway sports car parked outside a neon-lit Vice City warehouse hideout with glowing stacks of cash "
-                "and dramatic red-and-blue police siren reflections on wet asphalt at night"
-            )
-        elif re.search(r"\b(charger|transgressor|muscle|cl[aá]sico|classic|mustang|dominator|gauntlet|vigero)\b", blob):
-            subject = (
-                f"dramatic low-angle 3/4 front hero shot of a {color_adj} classic American muscle car parked in front of an open secret garage "
-                "in Miami Vice City at neon golden dusk, palm silhouettes, wet asphalt reflections, glowing headlights"
-            )
-        else:
-            subject = (
-                f"dramatic low-angle 3/4 front hero shot of a {color_adj} exotic luxury supercar parked in a Miami Vice City palm boulevard "
-                "at neon golden sunset, wet asphalt reflections, glowing headlights, golden rim lighting"
-            )
-
-        prompt = (
-            f"GTA 6 RAGE 9 photorealistic video game key cover art, {subject}, "
-            "lower 60 percent hero composition with moody dark neon sky in upper 38 percent, "
-            "ultra detailed, 8k, clean image, no text, no letters, no words, no watermark, no HUD, no map, vertical 9:16"
-        )
-        url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(prompt)}?width=720&height=1280&nologo=true&enhance=true"
-        r = requests.get(url, timeout=25)
-        ctype = (r.headers.get("content-type") or "").lower()
-        if r.status_code == 200 and ctype.startswith("image/") and len(r.content) > 15000:
-            im = Image.open(io.BytesIO(r.content)).convert("RGB")
-            iw, ih = im.size
-            # Recortar banda inferior (8 %) donde Pollinations estampa su logo en tier gratuito
-            crop_bot_h = max(100, int(ih * 0.92))
-            im = im.crop((0, 0, iw, crop_bot_h))
-            cw, ch = im.size
-            target_ratio = target_w / target_h
-            cur_ratio = cw / max(1, ch)
-            if cur_ratio > target_ratio:
-                new_w = int(ch * target_ratio)
-                left = max(0, (cw - new_w) // 2)
-                im = im.crop((left, 0, left + new_w, ch))
-            elif cur_ratio < target_ratio:
-                new_h = int(cw / target_ratio)
-                top = max(0, (ch - new_h) // 2)
-                im = im.crop((0, top, cw, top + new_h))
-            return im.resize((target_w, target_h), Image.Resampling.LANCZOS)
+            im = _fetch_pollinations_image(url, target_w, target_h)
+            if im is None:
+                return None
+            cover_hash = _dhash_image(im)
+            if _is_duplicate_cover(cover_hash, recent_hashes):
+                print(
+                    f"[Caspahz Cover] Fondo IA duplicado (intento {attempt + 1}/"
+                    f"{COVER_DEDUP_ATTEMPTS}), regenerando con otra seed."
+                )
+                continue
+            _record_cover_hash(cover_hash)
+            return im
+        print("[Caspahz Cover] Fondo IA repetido tras los reintentos; se usará fotograma real.")
     except Exception as e:
         print(f"[Caspahz Cover] Pollinations fallback no disponible: {e}")
     return None
