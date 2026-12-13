@@ -487,7 +487,6 @@ class SocialPublisher:
             blocked_tt, reason_tt = _is_tiktok_blocked_by_cooldown()
             if blocked_tt:
                 print(f"🛡️ [TikTok Anti-Saturación] Subida aplazada: {reason_tt}")
-                self._notify_telegram(f"⏳ *[TikTok Anti-Saturación]* Clip aplazado para evitar saturar la cuenta:\n_{reason_tt}_")
                 return None
 
         if native_caption_override and native_caption_override.strip():
@@ -1453,7 +1452,6 @@ class SocialPublisher:
                     blocked_tt, reason_tt = _is_tiktok_blocked_by_cooldown()
                     if blocked_tt:
                         print(f"🛡️ [TikTok Anti-Saturación] Subida aplazada sin espera: {reason_tt}")
-                        self._notify_telegram(f"⏳ *[TikTok Anti-Saturación]* Clip aplazado para evitar saturar la cuenta:\n_{reason_tt}_")
                         results[p] = f"En cooldown ({reason_tt})"
                         continue
                 eligible_platforms.append(p)
