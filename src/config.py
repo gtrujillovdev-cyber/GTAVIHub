@@ -13,7 +13,7 @@ MONETIZATION_AFFILIATE_URL = os.getenv("MONETIZATION_AFFILIATE_URL", "https://li
 ENABLE_AFFILIATE_CTAS = os.getenv("ENABLE_AFFILIATE_CTAS", "false").lower() in ("1", "true", "yes")
 AFFILIATE_CTA_TIKTOK = os.getenv("AFFILIATE_CTA_TIKTOK", "🎮 Saldo PSN/Xbox con descuento & reserva de GTA 6 en link de bio ⬇️")
 AFFILIATE_CTA_INSTAGRAM = os.getenv("AFFILIATE_CTA_INSTAGRAM", "🔥 Consigue saldo PSN/Xbox con descuento y hardware para GTA 6 en el link de la bio 🔗")
-ENABLE_AUTO_PINNED_COMMENT = os.getenv("ENABLE_AUTO_PINNED_COMMENT", "true").lower() in ("1", "true", "yes")
+ENABLE_AUTO_PINNED_COMMENT = os.getenv("ENABLE_AUTO_PINNED_COMMENT", "false").lower() in ("1", "true", "yes")
 
 def _resolve_project_path(raw: str, default_subdir: str) -> Path:
     """Resuelve rutas relativas respecto a BASE_DIR (inmune al cwd de cron/watchdog)."""
@@ -80,10 +80,14 @@ GEMINI_FALLBACK_MODELS = [m.strip() for m in _raw_fallbacks.split(",") if m.stri
 # Defaults & Duración Orgánica Nativa (Shorts nativos 100% íntegros, sin cortes arbitrarios)
 MAX_VIDEOS_PER_RUN = int(os.getenv("MAX_VIDEOS_PER_RUN", "1"))
 MAX_DAILY_UPLOADS = int(os.getenv("MAX_DAILY_UPLOADS", "2"))
-DEFAULT_TTS_VOICE = os.getenv("DEFAULT_TTS_VOICE", "es-ES-AlvaroNeural")
+DEFAULT_TTS_VOICE = os.getenv("DEFAULT_TTS_VOICE", "es-MX-JorgeNeural")
+DEFAULT_TTS_RATE = os.getenv("TTS_RATE", "+15%")
 # Pivote "Alfa Clipero" (docs/PROMPT_SESION_ALFA.md): solo clips de streamers con audio original.
 # Desactiva doblaje TTS, compilador de guías y portadas IA, y bloquea fuentes que no sean streamers.
 CLIPPER_MODE = os.getenv("CLIPPER_MODE", "true").lower() in ("1", "true", "yes")
+# Parrilla combinada (Gabriel, 12 dic 2026): "combined" enruta por candidato
+# (streamer -> Clipero, guía propia -> multi-beat); "clipper"/"guide" fuerzan un modo.
+CONTENT_MODE = os.getenv("PIPELINE_CONTENT_MODE", "clipper" if CLIPPER_MODE else "guide").strip().lower()
 # Redes del modo Clipero (decisión 9 dic 2026: solo TikTok; sin opinión propia, YouTube e Instagram penalizan los clips).
 CLIPPER_PLATFORMS = [p.strip() for p in os.getenv("CLIPPER_PLATFORMS", "tiktok").split(",") if p.strip()]
 AUTO_DUB_ENGLISH = os.getenv("AUTO_DUB_ENGLISH", "false" if CLIPPER_MODE else "true").lower() in ("1", "true", "yes")

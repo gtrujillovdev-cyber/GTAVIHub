@@ -39,7 +39,7 @@ class TestClipperPolicy(unittest.TestCase):
 class TestPipelineClipperGate(unittest.TestCase):
     def test_pipeline_aborts_non_streamer_source(self):
         from src import pipeline
-        with mock.patch.object(pipeline, "CLIPPER_MODE", True), \
+        with mock.patch("src.config.CONTENT_MODE", "clipper"), \
              mock.patch.object(pipeline, "download_video_and_subtitles") as dl:
             res = pipeline.process_single_video(
                 url="https://www.youtube.com/watch?v=abc", video_id="abc",

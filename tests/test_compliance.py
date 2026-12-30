@@ -539,7 +539,7 @@ class TestCompliance(unittest.TestCase):
             fake_browser.close.assert_called_once()
             mock_tg.assert_called_once()
 
-    @unittest.mock.patch("src.pipeline.CLIPPER_MODE", False)  # flujo legacy (pre-Clipero)
+    @unittest.mock.patch("src.config.CONTENT_MODE", "guide")  # carril guía
     def test_pipeline_english_speech_guard_switches_gameplay_to_dub(self):
         import subprocess
         import tempfile

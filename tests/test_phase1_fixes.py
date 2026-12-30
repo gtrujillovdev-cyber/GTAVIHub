@@ -286,7 +286,7 @@ class TestPhase1Fixes(unittest.TestCase):
         # Debe elegir el tramo de acción real (300s+) y NO el menú de ajustes/copyright (60s-82s)
         self.assertGreaterEqual(win[0], 290.0)
 
-    @unittest.mock.patch("src.pipeline.CLIPPER_MODE", False)  # flujo legacy (pre-Clipero)
+    @unittest.mock.patch("src.config.CONTENT_MODE", "guide")  # carril guía
     def test_pipeline_spanish_streamer_gets_karaoke_and_heavy_english_gets_dub(self):
         from src.pipeline import process_single_video
 

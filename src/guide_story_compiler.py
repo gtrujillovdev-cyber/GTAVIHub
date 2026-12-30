@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .config import TEMP_DIR, get_yt_dlp_cookie_args, get_yt_dlp_fallback_args, notify_yt_dlp_cookie_alert
+from .config import DEFAULT_TTS_RATE, TEMP_DIR, get_yt_dlp_cookie_args, get_yt_dlp_fallback_args, notify_yt_dlp_cookie_alert
 from .visual_guards import VISUAL_COMPLIANCE_PROMPT_RULE, frame_map_score as _frame_map_score
 from .translator import (
     clean_srt_response,
@@ -590,9 +590,30 @@ Responde SOLO JSON válido:
         and "action" in str(valid_beats[2].get("act", "")).lower()
     ):
         valid_beats[1], valid_beats[2] = valid_beats[2], valid_beats[1]
-    data["beats"] = valid_beats
+    data["beats"] = ensure_series_closing(valid_beats)
     data["short_title_es"] = sanitize_banned_words(str(data.get("short_title_es") or title))
     return data
+
+
+SERIES_CLOSING = "Suscríbete, que mañana te enseño el siguiente secreto de GTA 6."
+_SERIES_CLOSING_MARKERS = ("suscríbete", "suscribete", "sígueme", "sigueme", "próximo secreto", "proximo secreto", "siguiente secreto")
+
+
+def ensure_series_closing(beats: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Garantiza de forma determinista el cierre de serie en el último acto con narración.
+
+    Los prompts ya piden CTA de suscripción, pero el modelo no siempre lo entrega;
+    sin cierre no hay motivo para suscribirse y la tanda de prueba no convierte.
+    """
+    for beat in reversed(beats or []):
+        nar = str(beat.get("narration_es") or "").strip()
+        if not nar:
+            continue
+        if not any(marker in nar.lower() for marker in _SERIES_CLOSING_MARKERS):
+            sep = "" if nar.endswith((".", "!", "?")) else "."
+            beat["narration_es"] = f"{nar}{sep} {SERIES_CLOSING}"
+        break
+    return beats
 
 
 def compile_multi_beat_video(
@@ -707,8 +728,9 @@ def sync_beats_with_voiceover(
 
     if not beats:
         return beats, False
+    beats = ensure_series_closing(beats)
 
-    tts_rate = os.getenv("TTS_RATE", "+8%")
+    tts_rate = DEFAULT_TTS_RATE
     tts_pitch = os.getenv("TTS_PITCH", "+2Hz")
     enable_enhancer = os.getenv("ENABLE_VOICE_ENHANCER", "true").lower() in ("true", "1", "yes")
     tmp_parts: List[Path] = []
@@ -1127,7 +1149,7 @@ def narrate_compiled_beats_from_video(
     proxy_mp4 = work_dir / f"_vision_proxy_{os.getpid()}.mp4"
     try:
         is_x_long = (profile or "short").lower() == "x_long"
-        raw_rate = os.getenv("TTS_RATE", "+14%")
+        raw_rate = DEFAULT_TTS_RATE
         m_rate = re.search(r"([+-]?\d+)", raw_rate)
         rate_pct = int(m_rate.group(1)) if m_rate else 0
         if is_x_long:

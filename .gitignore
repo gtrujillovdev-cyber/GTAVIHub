@@ -69,3 +69,23 @@ data/rejected_cache.json
 data/telegram_media_log.json
 data/tiktok_cooldown.json
 # Métricas reales exportadas (scripts/export_youtube_metrics.py)
+
+# Estado runtime generado (no versionar)
+.env.bak*
+.claude/
+data/adaptive_schedule.json
+data/gta6_dynamic_knowledge.json
+data/series_state.json
+data/thumbnail_style.json
+data/x_taste_profile.json
+data/comment_insights.json
+data/followed_users.json
+data/replied_comments.json
+data/upload_cooldown.json
+data/x_engagement.json
+data/x_followed_users.json
+data/x_long_sent.json
+data/x_tech_taste_profile.json
+data/.publish.lock
+data/.x_scout_last_sync
+data/reddit_scout_last.txt

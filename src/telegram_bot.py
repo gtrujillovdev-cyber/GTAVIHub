@@ -1516,14 +1516,18 @@ def start_telegram_bot_daemon():
         try:
             update_heartbeat()
 
-            # Revisar auto-aprobación por tiempo de cortesía de Co-Pilot en segundo plano (sin bloquear heartbeat/polling)
+            # Revisar auto-aprobación por tiempo de cortesía de Co-Pilot en segundo plano (máx 1 vez/min, sin solapar hilos)
             try:
                 from .copilot import check_and_auto_approve_expired_videos, COPILOT_AUTO_APPROVE_ENABLED
                 if COPILOT_AUTO_APPROVE_ENABLED:
-                    with BACKGROUND_LOCK:
-                        _is_busy = (ACTIVE_TASK is not None)
-                    if not _is_busy:
-                        threading.Thread(target=check_and_auto_approve_expired_videos, daemon=True).start()
+                    _now_ap = time.time()
+                    _last_ap = getattr(start_telegram_bot_daemon, "_last_auto_approve_check", 0.0)
+                    if _now_ap - _last_ap >= 60.0:
+                        with BACKGROUND_LOCK:
+                            _is_busy = (ACTIVE_TASK is not None)
+                        if not _is_busy:
+                            start_telegram_bot_daemon._last_auto_approve_check = _now_ap
+                            threading.Thread(target=check_and_auto_approve_expired_videos, daemon=True).start()
             except Exception:
                 pass
 

@@ -91,11 +91,26 @@ def _check_black_frames(video_path: Path, duration: float) -> Tuple[bool, str]:
         return True, ""  # En caso de error, no bloquear
 
 
-def _check_visual_compliance(video_path: Path, duration: float) -> Tuple[bool, str]:
+def _visual_rejection_reasons(has_facecam: bool, has_burned_english_subs: bool,
+                              is_gta6_gameplay: bool, allow_facecam: bool) -> list:
+    """Motivos de rechazo visual. En Clipero (allow_facecam) la cara del streamer
+    es el formato y nunca rechaza; el resto de reglas aplica igual en ambos modos."""
+    reasons = []
+    if has_facecam and not allow_facecam:
+        reasons.append("facecam/cara de streamer detectada")
+    if has_burned_english_subs:
+        reasons.append("subtítulos/textos en inglés quemados detectados")
+    if not is_gta6_gameplay:
+        reasons.append("contenido NO-GTA6 / anuncio o sponsor detectado")
+    return reasons
+
+
+def _check_visual_compliance(video_path: Path, duration: float, allow_facecam: bool = False) -> Tuple[bool, str]:
     """
-    Escudo Visual Anti-Facecam y Anti-Subtítulos en Inglés Quemados:
-    Muestrea 3 fotogramas (20%, 50%, 80%) y usa Gemini Vision para rechazar cualquier clip
-    que contenga webcam/cara de streamer real o textos grandes en inglés quemados del origen.
+    Escudo visual: anti-subtítulos en inglés quemados y anti contenido no-GTA6.
+    La facecam solo rechaza fuera del modo Clipero: en Clipero el layout pone la
+    cara del streamer a propósito (es el formato), así que detectarla no es un defecto.
+    Muestrea 3 fotogramas (20%, 50%, 80%) y usa Gemini Vision.
     """
     if not GEMINI_API_KEY or duration < 3.0:
         return True, "Visual compliance omitido (sin API key o clip muy corto)"
@@ -142,16 +157,11 @@ def _check_visual_compliance(video_path: Path, duration: float) -> Tuple[bool, s
         has_en = data.get("has_burned_english_subs") is True
         is_gta = data.get("is_gta6_gameplay") is not False
         detail = str(data.get("detail") or "").strip()
-        if has_fc or has_en or not is_gta:
-            reasons = []
-            if has_fc:
-                reasons.append("facecam/cara de streamer detectada")
-            if has_en:
-                reasons.append("subtítulos/textos en inglés quemados detectados")
-            if not is_gta:
-                reasons.append("contenido NO-GTA6 / anuncio o sponsor detectado")
+        reasons = _visual_rejection_reasons(has_fc, has_en, is_gta, allow_facecam)
+        if reasons:
             return False, f"Rechazo visual: {', '.join(reasons)}" + (f" ({detail})" if detail else "")
-        return True, "Visual limpio (gameplay GTA 6 real, sin facecam ni textos en inglés quemados)"
+        fc_note = "facecam Clipero permitida" if (has_fc and allow_facecam) else "sin facecam"
+        return True, f"Visual limpio (gameplay GTA 6 real, {fc_note}, sin textos en inglés quemados)"
     except Exception as e:
         return True, f"Visual compliance no bloqueante: {e}"
     finally:
@@ -300,7 +310,8 @@ def run_quality_gate(
     metadata: Dict[str, Any],
     candidate_score: int = 0,
     source_title: str = "",
-    dry_run: bool = False
+    dry_run: bool = False,
+    allow_facecam: bool = False
 ) -> Tuple[bool, str, Dict[str, Any]]:
     """
     Filtro obligatorio pre-subida. Retorna (approved, reason, diagnostics).
@@ -382,7 +393,7 @@ def run_quality_gate(
 
     # Escudo Visual Anti-Facecam y Anti-Subtítulos en Inglés Quemados (solo en ejecuciones reales)
     if not dry_run:
-        vis_ok, vis_reason = _check_visual_compliance(video_path, dur)
+        vis_ok, vis_reason = _check_visual_compliance(video_path, dur, allow_facecam=allow_facecam)
         diagnostics["technical"]["visual_compliance"] = {"ok": vis_ok, "reason": vis_reason}
         if not vis_ok:
             reason = f"Quality Gate visual: {vis_reason}"

@@ -156,7 +156,7 @@ class TestExhaustivePipeline(unittest.TestCase):
     # -------------------------------------------------------------------------
     # 3. GUARDIA ANTI-INGLÉS & AUTO-DOBLAJE NEURAL
     # -------------------------------------------------------------------------
-    @unittest.mock.patch("src.pipeline.CLIPPER_MODE", False)  # flujo legacy (pre-Clipero)
+    @unittest.mock.patch("src.config.CONTENT_MODE", "guide")  # carril guía
     def test_anti_english_guard_activates_dubbing(self):
         """Vídeo en inglés con >12 palabras habladas debe forzar modo dub y generar locución."""
         english_text = (
@@ -411,7 +411,7 @@ class TestExhaustivePipeline(unittest.TestCase):
         self.assertFalse(safe_live, "Debe bloquear emisiones en directo para no colgar yt-dlp")
         self.assertIn("directo", reason_live.lower())
 
-    @unittest.mock.patch("src.pipeline.CLIPPER_MODE", False)  # flujo legacy (pre-Clipero)
+    @unittest.mock.patch("src.config.CONTENT_MODE", "guide")  # carril guía
     def test_pure_gameplay_preserves_game_audio_and_uses_preset_d(self):
         """Gameplay real (ej. IGN Primera Misión) conserva audio auténtico y usa Formato D 83.3%."""
         en_dialogue = (

@@ -305,8 +305,19 @@ def approve_and_publish_video(video_id: str) -> Optional[Dict[str, Any]]:
         try:
             data["status"] = new_status
             if deferred_by_cooldown:
-                # Evitar bucle de reintentos cada 60s durante el cooldown
-                data["retry_after"] = time.time() + 15 * 60
+                # Esperar el tiempo real restante de cooldown (+2m margen) en vez de reintentar cada 15m
+                import re as _re
+                wait_mins = 30
+                for _v in multiplatform_results.values():
+                    if _v and "cooldown" in str(_v).lower():
+                        _m = _re.search(r"esperar\s+(\d+)\s*m", str(_v), _re.IGNORECASE)
+                        if _m:
+                            wait_mins = max(wait_mins, int(_m.group(1)) + 2)
+                data["retry_after"] = time.time() + wait_mins * 60
+                print(f"[Co-Pilot] ⏳ Próximo reintento para {video_id} programado en {wait_mins} min.")
+            else:
+                data["failed_attempts"] = int(data.get("failed_attempts") or 0) + 1
+                data["retry_after"] = time.time() + 60 * 60
             (PENDING_DIR / f"{video_id}.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         except Exception:
             pass
@@ -458,6 +469,7 @@ def reject_and_purge_video(video_id: str) -> bool:
 
 COPILOT_AUTO_APPROVE_TIMEOUT_MIN = int(os.getenv("COPILOT_AUTO_APPROVE_TIMEOUT_MIN", "15"))
 COPILOT_AUTO_APPROVE_ENABLED = os.getenv("COPILOT_AUTO_APPROVE_ENABLED", "false").lower() in ("true", "1", "yes")
+_AUTO_APPROVE_LOCK = threading.Lock()
 
 def check_and_auto_approve_expired_videos(timeout_minutes: int = COPILOT_AUTO_APPROVE_TIMEOUT_MIN) -> List[Dict[str, Any]]:
     """
@@ -466,41 +478,46 @@ def check_and_auto_approve_expired_videos(timeout_minutes: int = COPILOT_AUTO_AP
     """
     if not COPILOT_AUTO_APPROVE_ENABLED:
         return []
-    pending = get_all_pending_videos()
-    approved = []
-    now = datetime.now()
-    for item in pending:
-        if item.get("status") == "publishing" or item.get("awaiting_human_voice"):
-            continue
-        retry_after = float(item.get("retry_after") or 0.0)
-        if retry_after > time.time():
-            continue
-        vid_id = item.get("video_id")
-        staged_str = item.get("staged_at")
-        if not vid_id or not staged_str:
-            continue
-        try:
-            staged_dt = datetime.fromisoformat(staged_str)
-            diff_min = (now - staged_dt).total_seconds() / 60.0
-            if diff_min >= timeout_minutes:
-                print(f"[Co-Pilot] ⏱️ Tiempo de cortesía ({diff_min:.1f}m >= {timeout_minutes}m) expirado para {vid_id}. Auto-aprobando publicación...")
-                res = approve_and_publish_video(vid_id)
-                if res:
-                    approved.append(res)
-                    try:
-                        from .telegram_bot import send_telegram_alert
-                        title = res.get("title", vid_id)
-                        send_telegram_alert(
-                            f"🚀 *[Co-Pilot Auto-Aprobación]*\n"
-                            f"Expiró el tiempo de cortesía de {timeout_minutes} min sin respuesta.\n"
-                            f"Vídeo publicado automáticamente:\n`{str(title)[:60]}`"
-                        )
-                    except Exception as tg_err:
-                        print(f"[Co-Pilot] Info Telegram Auto-Approve Alert: {tg_err}")
-        except Exception as e:
-            print(f"[Co-Pilot] Error verificando timeout de {vid_id}: {e}")
+    if not _AUTO_APPROVE_LOCK.acquire(blocking=False):
+        return []
+    try:
+        pending = get_all_pending_videos()
+        approved = []
+        now = datetime.now()
+        for item in pending:
+            if item.get("status") in ("publishing", "upload_failed") or item.get("awaiting_human_voice"):
+                continue
+            retry_after = float(item.get("retry_after") or 0.0)
+            if retry_after > time.time():
+                continue
+            vid_id = item.get("video_id")
+            staged_str = item.get("staged_at")
+            if not vid_id or not staged_str:
+                continue
+            try:
+                staged_dt = datetime.fromisoformat(staged_str)
+                diff_min = (now - staged_dt).total_seconds() / 60.0
+                if diff_min >= timeout_minutes:
+                    print(f"[Co-Pilot] ⏱️ Tiempo de cortesía ({diff_min:.1f}m >= {timeout_minutes}m) expirado para {vid_id}. Auto-aprobando publicación...")
+                    res = approve_and_publish_video(vid_id)
+                    if res:
+                        approved.append(res)
+                        try:
+                            from .telegram_bot import send_telegram_alert
+                            title = res.get("title", vid_id)
+                            send_telegram_alert(
+                                f"🚀 *[Co-Pilot Auto-Aprobación]*\n"
+                                f"Expiró el tiempo de cortesía de {timeout_minutes} min sin respuesta.\n"
+                                f"Vídeo publicado automáticamente:\n`{str(title)[:60]}`"
+                            )
+                        except Exception as tg_err:
+                            print(f"[Co-Pilot] Info Telegram Auto-Approve Alert: {tg_err}")
+            except Exception as e:
+                print(f"[Co-Pilot] Error verificando timeout de {vid_id}: {e}")
 
-    return approved
+        return approved
+    finally:
+        _AUTO_APPROVE_LOCK.release()
 
 
 def schedule_auto_approve_if_pending(

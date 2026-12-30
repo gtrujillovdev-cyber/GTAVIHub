@@ -414,3 +414,12 @@ Para culminar la replicación 1:1 del modelo y negocio de **Caspahz** en todas l
 
 
 
+
+## 2026-12-30 — Mejoras guías (rama muse/mejoras-guias-20261230)
+Autorizadas por Gabriel («Autorizo las mejoras en rama y PR») tras reactivar el pipeline tal cual estaba. Sin desplegar: pendiente su OK.
+- Voz de guías: default único es-MX-JorgeNeural +15% en src/config.py (DEFAULT_TTS_RATE); fuera defaults sueltos +8%/+14% del compilador y el dubber.
+- Comentario automático en cada publicación si ENABLE_AUTO_PINNED_COMMENT=true (antes 1 de cada 2); log honesto: la API inserta, no fija. Flag sigue desactivado por defecto y en producción.
+- Miniatura atada al título: el override solo se acepta si todos sus tokens están en el título.
+- Cierre de serie determinista (ensure_series_closing) al validar el plan y antes del TTS.
+- Métricas: ya existían (record_published_video + snapshots); verificado, sin duplicar.
+- Tests: tests/test_mejoras_guias_20261230.py nuevo; batería relacionada en verde (1 error previo de entorno por falta de GEMINI_API_KEY en el worktree, pasa con clave dummy por fallback).

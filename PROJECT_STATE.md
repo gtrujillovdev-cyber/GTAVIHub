@@ -1,5 +1,5 @@
 # PROJECT_STATE — GTA6Channel / GTAVIHub (pipeline de clips)
-Última actualización: 2026-12-10 (Muse, armonización)
+Última actualización: 2026-12-11 (Muse, refactorización segura)
 
 ## Producción (contenido)
 - Repo: gtrujillovdev-cyber/GTAVIHub, rama main
@@ -23,3 +23,5 @@
 ## Reglas anti-pisado
 - Un agente = una rama. Nunca directo a main. Leer este archivo antes
   de empezar y actualizarlo al terminar.
+
+- 2026-12-11: refactorización segura en m4 (restos de afiliados del prune 5e84e94 fuera; dudosos en docs/ORDENES.md; sesión en docs/SESIONES.md). MBP1 no tocado.

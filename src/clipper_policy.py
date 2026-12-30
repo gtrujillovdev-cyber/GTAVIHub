@@ -54,3 +54,25 @@ def is_streamer_source(url: str, creator_name: str = "", path: Path = STREAMERS_
             if creator in names:
                 return True, "streamer_allowlist"
     return False, "no_streamer_source"
+
+
+def resolve_content_mode(url: str, creator_name: str = "", requested: str = None,
+                         global_mode: str = None, path: Path = STREAMERS_FILE) -> str:
+    """Modo efectivo por candidato: "clipper" (streamer, facecam permitida) o
+    "guide" (guía propia multi-beat, facecam rechazada).
+
+    Prioridad: requested explícito > global_mode forzado (clipper/guide) >
+    enrutado combinado por fuente (Twitch/Kick o streamer activo -> clipper;
+    resto -> guide). Sin global_mode se lee CONTENT_MODE de config.
+    """
+    req = (requested or "").strip().lower()
+    if req in ("clipper", "guide"):
+        return req
+    mode = (global_mode or "").strip().lower()
+    if not mode:
+        from .config import CONTENT_MODE
+        mode = CONTENT_MODE
+    if mode in ("clipper", "guide"):
+        return mode
+    allowed, _ = is_streamer_source(url, creator_name, path=path)
+    return "clipper" if allowed else "guide"
