@@ -358,11 +358,13 @@ def upload_to_youtube(
             except Exception as e:
                 print(f"[Info] Miniatura personalizada no asignada (límite API Shorts o verificación telefónica): {e}")
 
-        # Boost algorítmico (solo si ENABLE_AUTO_PINNED_COMMENT=true; desactivado en canales nuevos anti-spam)
+        # Comentario automático en CADA publicación (solo si ENABLE_AUTO_PINNED_COMMENT=true;
+        # desactivado por defecto en canales nuevos anti-spam). La API de YouTube inserta el
+        # comentario pero NO permite fijarlo: el fijado sigue siendo manual en Studio.
         auto_engage_enabled = os.getenv("ENABLE_AUTO_PINNED_COMMENT", "false").strip().lower() in ("1", "true", "yes")
-        apply_boost = auto_engage_enabled and should_toggle_engagement_boost()
+        apply_boost = auto_engage_enabled
         if apply_boost:
-            print(f"[*] [Boost Algorítmico 1 de cada 2] Activado para {video_id}: Primer Like + Comentario fijado...")
+            print(f"[*] [Comentario automático] Activado para {video_id}: Primer Like + comentario de debate...")
             # 1. Primer Like automático para romper el 0
             try:
                 youtube.videos().rate(id=video_id, rating="like").execute()
@@ -386,11 +388,11 @@ def upload_to_youtube(
                             }
                         }
                     ).execute()
-                    print(f"[✓ Boost Algorítmico] Comentario fijado de llamada a la acción publicado con éxito.")
+                    print(f"[✓ Comentario automático] Comentario insertado (la API no lo fija; fijarlo en Studio si se quiere).")
                 except Exception as e:
                     print(f"[Info] Comentario automático omitido: {e}")
         else:
-            print(f"[*] [Boost Algorítmico 1 de cada 2] Omitido para {video_id}: Publicación orgánica pura sin auto-interacción.")
+            print(f"[*] [Comentario automático] Omitido para {video_id}: ENABLE_AUTO_PINNED_COMMENT desactivado.")
 
         # Asignar automáticamente a su Playlist oficial de YouTube si pertenece a una serie
         if series_id and privacy_status == "public":

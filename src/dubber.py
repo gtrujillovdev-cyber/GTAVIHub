@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 import edge_tts
-from .config import DEFAULT_TTS_VOICE
+from .config import DEFAULT_TTS_RATE, DEFAULT_TTS_VOICE
 from .translator import purge_audio_descriptors
 from .downloader import deroll_and_clean_srt_content
 
@@ -190,7 +190,7 @@ def generate_voiceover(
         return False
     raw_tts_path = output_audio_path.with_name(f"{output_audio_path.stem}_raw.mp3")
 
-    tts_rate = os.getenv("TTS_RATE", "+14%")
+    tts_rate = DEFAULT_TTS_RATE
     tts_pitch = os.getenv("TTS_PITCH", "+2Hz")
     enable_enhancer = os.getenv("ENABLE_VOICE_ENHANCER", "true").lower() in ("true", "1", "yes")
 

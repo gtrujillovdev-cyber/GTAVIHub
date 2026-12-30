@@ -89,7 +89,7 @@ class TestYoutubeCoverFix(unittest.TestCase):
                 res1 = thumbnail_generator.render_caspahz_cover_image(
                     video_path=fake_vid,
                     output_cover_path=out1,
-                    title_text="EL DEPORTIVO TRANSGRESSOR AZUL EN EL GARAJE OCULTO",
+                    title_text="EL TRANSGRESSOR GRATIS EN EL GARAJE OCULTO",
                     cover_line1_override="67 TRANSGRESSOR",
                     cover_line2_override="GRATIS",
                     force_vertical=True,
