@@ -754,13 +754,14 @@ def render_caspahz_cover_image(
     ov2 = _clip_word_cap(cover_line2_override, 18)
     title_blob_low = f"{title_text} {category_hint}".lower()
     stop_w = {"del", "las", "los", "con", "una", "uno", "para", "por", "sin", "gta", "free"}
-    ov1_tokens = [w for w in ov1.lower().split() if len(w) >= 3 and w not in stop_w]
-    ov1_matches_topic = any(tok in title_blob_low for tok in ov1_tokens)
-    is_generic_regex = (line1, line2) in (("SECRETO", "GTA 6"), ("SUPERCOCHE", "GRATIS"))
+    # Override atado al título: TODOS los tokens significativos de ambas líneas deben
+    # aparecer en el título; si uno se desvía, manda el título (miniatura = promesa).
+    ov_tokens = [w for w in f"{ov1} {ov2}".lower().split() if len(w) >= 3 and w not in stop_w]
+    ov_matches_title = bool(ov_tokens) and all(tok in title_blob_low for tok in ov_tokens)
     if (
         ov1
         and ov1 not in ("COCHE", "AUTO", "VIDEO", "CLIP", "GUIA", "GUÍA")
-        and (ov1_matches_topic or is_generic_regex)
+        and ov_matches_title
     ):
         line1 = ov1
         if ov2:
